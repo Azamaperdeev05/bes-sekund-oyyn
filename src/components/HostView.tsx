@@ -14,7 +14,6 @@ import {
   Play,
   Qr,
   Refresh,
-  SkipNext,
   Star,
   Trash,
   Users,
@@ -151,12 +150,15 @@ export function HostView({
 
   useEffect(() => {
     setAutoPaused(false);
-    if (room.status === 'round_intro') {
-      setPhaseCountdownSec(7);
+    if (room.status === 'lobby') {
+      autoAdvanceKeyRef.current = '';
+      setPhaseCountdownSec(null);
+    } else if (room.status === 'round_intro') {
+      setPhaseCountdownSec(5);
     } else if (room.status === 'voting') {
-      setPhaseCountdownSec(20);
+      setPhaseCountdownSec(15);
     } else if (room.status === 'reveal') {
-      setPhaseCountdownSec(currentQuestion.round === 1 ? 6 : 8);
+      setPhaseCountdownSec(currentQuestion.round === 1 ? 5 : 8);
     } else {
       setPhaseCountdownSec(null);
     }
@@ -587,42 +589,24 @@ export function HostView({
               <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
                 <div
                   className="h-full bg-[#0d0d0d] transition-all duration-500"
-                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 7) * 100)}%` }}
+                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 5) * 100)}%` }}
                 />
               </div>
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <span className="text-xs text-[#676767]">
+                <span className="text-sm font-medium text-[#0d0d0d]">
                   {autoPaused
-                    ? 'Нұсқаулық кідіртілді — түсіндіріп болған соң бастаңыз.'
+                    ? 'Нұсқаулық кідіртілді'
                     : `Бірінші сұрақ ${phaseCountdownSec ?? 0} секундта автоматты ашылады...`}
                 </span>
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setAutoPaused((p) => !p)}
-                    className="btn-secondary h-11 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    {autoPaused ? <Play size={15} /> : <Pause size={15} />}
-                    <span>{autoPaused ? 'Жалғастыру' : 'Кідірту'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() =>
-                      runAction(() => startQuestion(roomCode, room.flatIndex, getServerNow()))
-                    }
-                    className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <span>
-                      Қазір бастау
-                      {!autoPaused && phaseCountdownSec !== null
-                        ? ` (${phaseCountdownSec} сек)`
-                        : ''}
-                    </span>
-                    <SkipNext size={16} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setAutoPaused((p) => !p)}
+                  className="btn-secondary h-10 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  {autoPaused ? <Play size={14} /> : <Pause size={14} />}
+                  <span>{autoPaused ? 'Жалғастыру' : 'Кідірту'}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -719,40 +703,18 @@ export function HostView({
                 </span>
                 {allOnlineSubmitted ? (
                   <span className="text-xs font-semibold text-[#10a37f]">
-                    Барлығы жауап берді — автоматты түрде ашылуда...
+                    Барлығы жауап берді — автоматты түрде өтуде...
                   </span>
                 ) : isExpired ? (
                   <span className="text-xs font-semibold text-[#ba2623]">
-                    Уақыт аяқталды — автоматты түрде ашылуда...
+                    Уақыт аяқталды — автоматты түрде өтуде...
                   </span>
-                ) : null}
+                ) : (
+                  <span className="text-xs text-[#676767]">
+                    Барлығы жібергенде немесе таймер біткенде келесі кезең өзі ашылады
+                  </span>
+                )}
               </div>
-
-              {currentQuestion.round === 1 ? (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction(() => revealAndScore(roomCode, room))}
-                  className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>Жауапты ашу</span>
-                  <SkipNext size={16} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction(() => moveToVoting(roomCode, room))}
-                  className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>
-                    {validOpenSubmissions.filter((s) => s.isValidLength).length > 1
-                      ? 'Анонимді дауыс беруге өту'
-                      : 'Эталонды көрсету'}
-                  </span>
-                  <SkipNext size={16} />
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -850,38 +812,33 @@ export function HostView({
               })}
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-[#e6e6e6]">
-              <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#676767]">
-                <span className="rounded-full bg-[#f4f4f4] px-3 py-1 font-mono-code font-semibold text-[#0d0d0d]">
-                  {autoPaused
-                    ? 'Кідіртілді'
-                    : `Автоматты ашылу: ${phaseCountdownSec ?? 0} сек`}
-                </span>
-                <span>
-                  {allOnlineVoted && (currentQuestion.round === 3 || isTwoPlayerMode) && !expertPickUid
-                    ? 'Барлығы дауыс берді — Сарапшы таңдауын белгілеңіз немесе күтіңіз.'
-                    : currentQuestion.round === 3
-                    ? '3-раундта жүргізушінің «Сарапшы таңдауы» +150 бонус береді.'
-                    : 'Барлығы дауыс бергенде немесе уақыт біткенде нәтиже автоматты ашылады.'}
-                </span>
+            <div className="space-y-3 pt-4 border-t border-[#e6e6e6]">
+              <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
+                <div
+                  className="h-full bg-[#0d0d0d] transition-all duration-500"
+                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 15) * 100)}%` }}
+                />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#676767]">
+                  <span className="rounded-full bg-[#f4f4f4] px-3 py-1 font-mono-code font-semibold text-[#0d0d0d]">
+                    {autoPaused
+                      ? 'Кідіртілді'
+                      : `Нәтиже автоматты ашылады: ${phaseCountdownSec ?? 0} сек`}
+                  </span>
+                  <span>
+                    {allOnlineVoted && (currentQuestion.round === 3 || isTwoPlayerMode) && !expertPickUid
+                      ? 'Барлығы дауыс берді — қаласаңыз Сарапшы таңдауын белгілеңіз.'
+                      : 'Барлығы дауыс бергенде немесе уақыт біткенде нәтиже өзі ашылады.'}
+                  </span>
+                </div>
                 <button
                   type="button"
                   onClick={() => setAutoPaused((p) => !p)}
-                  className="btn-secondary h-11 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="btn-secondary h-10 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
-                  {autoPaused ? <Play size={15} /> : <Pause size={15} />}
+                  {autoPaused ? <Play size={14} /> : <Pause size={14} />}
                   <span>{autoPaused ? 'Жалғастыру' : 'Кідірту'}</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction(() => revealAndScore(roomCode, room))}
-                  className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>Нәтижені ашу</span>
-                  <SkipNext size={16} />
                 </button>
               </div>
             </div>
@@ -1075,31 +1032,24 @@ export function HostView({
                 })}
               </div>
 
-              <div className="space-y-2.5 pt-2 border-t border-[#e6e6e6]">
-                <div className="w-full h-1 rounded-full bg-[#ececec] overflow-hidden">
+              <div className="space-y-3 pt-3 border-t border-[#e6e6e6]">
+                <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
                   <div
                     className="h-full bg-[#0d0d0d] transition-all duration-500"
                     style={{
                       width: `${Math.round(
-                        ((phaseCountdownSec ?? 0) / (currentQuestion.round === 1 ? 6 : 8)) * 100
+                        ((phaseCountdownSec ?? 0) / (currentQuestion.round === 1 ? 5 : 8)) * 100
                       )}%`,
                     }}
                   />
                 </div>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction(() => advanceOrFinish(roomCode, room, getServerNow()))}
-                  className="btn-primary w-full h-11 px-5 inline-flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>
-                    {room.flatIndex + 1 >= QUESTIONS.length
-                      ? 'Қорытынды подиумға өту'
-                      : 'Келесі сұрақ'}
-                    {!autoPaused && phaseCountdownSec !== null ? ` (${phaseCountdownSec} сек)` : ''}
-                  </span>
-                  <SkipNext size={16} />
-                </button>
+                <div className="text-center text-xs font-medium text-[#0d0d0d]">
+                  {autoPaused
+                    ? 'Талқылау үшін кідіртілді'
+                    : room.flatIndex + 1 >= QUESTIONS.length
+                    ? `Қорытынды подиум ${phaseCountdownSec ?? 0} секундта автоматты ашылады...`
+                    : `Келесі сұрақ ${phaseCountdownSec ?? 0} секундта автоматты ашылады...`}
+                </div>
                 <button
                   type="button"
                   onClick={() => setAutoPaused((p) => !p)}
