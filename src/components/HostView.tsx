@@ -10,6 +10,7 @@ import {
   Copy,
   Crown,
   Logout,
+  Pause,
   Play,
   Qr,
   Refresh,
@@ -57,8 +58,13 @@ export function HostView({
   const [muted, setMuted] = useState(() => studioSound.isMuted());
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [autoPaused, setAutoPaused] = useState(false);
+  const [phaseCountdownSec, setPhaseCountdownSec] = useState<number | null>(null);
   const lastSoundPhaseRef = useRef<string>('');
   const lastTickSecRef = useRef<number>(-1);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const autoAdvanceKeyRef = useRef<string>('');
 
   const currentQuestion = QUESTIONS[room.flatIndex] ?? QUESTIONS[0];
   const qKey = getQuestionKey(currentQuestion.round, currentQuestion.questionIndex);
@@ -119,6 +125,121 @@ export function HostView({
   }, [playersList.length, validOpenSubmissions]);
 
   const votesCastCount = Object.keys(votesMap).length;
+
+  const onlinePlayers = useMemo(() => {
+    const active = playersList.filter((p) => p.online);
+    return active.length > 0 ? active : playersList;
+  }, [playersList]);
+
+  const allOnlineSubmitted =
+    onlinePlayers.length > 0 &&
+    onlinePlayers.every((p) => Boolean(submissionsMap[p.uid]));
+
+  const eligibleVoters = useMemo(() => {
+    return onlinePlayers.filter((p) =>
+      validOpenSubmissions.some((s) => s.uid !== p.uid && s.isValidLength)
+    );
+  }, [onlinePlayers, validOpenSubmissions]);
+
+  const allOnlineVoted =
+    eligibleVoters.length > 0 &&
+    eligibleVoters.every((p) => Boolean(votesMap[p.uid]));
+
+  useEffect(() => {
+    setAutoPaused(false);
+    if (room.status === 'voting') {
+      setPhaseCountdownSec(20);
+    } else if (room.status === 'reveal') {
+      setPhaseCountdownSec(currentQuestion.round === 1 ? 6 : 8);
+    } else {
+      setPhaseCountdownSec(null);
+    }
+  }, [room.status, qKey, currentQuestion.round]);
+
+  useEffect(() => {
+    if (room.status !== 'voting' && room.status !== 'reveal') return;
+    if (autoPaused) return;
+    const interval = window.setInterval(() => {
+      setPhaseCountdownSec((prev) => {
+        if (prev === null || prev <= 0) return prev;
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [room.status, qKey, autoPaused]);
+
+  useEffect(() => {
+    if (room.status !== 'question' || !room.timerEndsAt) return;
+    if (!isExpired && !allOnlineSubmitted) return;
+
+    const phaseKey = `question:${qKey}`;
+    if (autoAdvanceKeyRef.current === phaseKey) return;
+
+    const delayMs = isExpired ? 450 : 800;
+    const timer = window.setTimeout(() => {
+      if (autoAdvanceKeyRef.current === phaseKey) return;
+      autoAdvanceKeyRef.current = phaseKey;
+      const latest = roomRef.current;
+      if (latest.status !== 'question') return;
+      if (currentQuestion.round === 1) {
+        void runAction(() => revealAndScore(roomCode, latest));
+      } else {
+        void runAction(() => moveToVoting(roomCode, latest));
+      }
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [room.status, room.timerEndsAt, isExpired, allOnlineSubmitted, qKey, currentQuestion.round, roomCode]);
+
+  useEffect(() => {
+    if (room.status !== 'voting' || currentQuestion.round === 1) return;
+    if (!allOnlineVoted) return;
+
+    const needsExpertCheck = currentQuestion.round === 3 || isTwoPlayerMode;
+    if (needsExpertCheck && !expertPickUid) {
+      setPhaseCountdownSec((prev) => (prev !== null && prev > 4 ? 4 : prev));
+      return;
+    }
+
+    const phaseKey = `voting:${qKey}`;
+    if (autoAdvanceKeyRef.current === phaseKey) return;
+
+    const timer = window.setTimeout(() => {
+      if (autoAdvanceKeyRef.current === phaseKey) return;
+      autoAdvanceKeyRef.current = phaseKey;
+      const latest = roomRef.current;
+      if (latest.status !== 'voting') return;
+      void runAction(() => revealAndScore(roomCode, latest));
+    }, 800);
+
+    return () => window.clearTimeout(timer);
+  }, [room.status, currentQuestion.round, allOnlineVoted, isTwoPlayerMode, expertPickUid, qKey, roomCode]);
+
+  useEffect(() => {
+    if (room.status !== 'voting' || autoPaused) return;
+    if (phaseCountdownSec !== 0) return;
+
+    const phaseKey = `voting:${qKey}`;
+    if (autoAdvanceKeyRef.current === phaseKey) return;
+    autoAdvanceKeyRef.current = phaseKey;
+    const latest = roomRef.current;
+    if (latest.status === 'voting') {
+      void runAction(() => revealAndScore(roomCode, latest));
+    }
+  }, [room.status, phaseCountdownSec, autoPaused, qKey, roomCode]);
+
+  useEffect(() => {
+    if (room.status !== 'reveal' || autoPaused) return;
+    if (phaseCountdownSec !== 0) return;
+
+    const phaseKey = `reveal:${qKey}`;
+    if (autoAdvanceKeyRef.current === phaseKey) return;
+    autoAdvanceKeyRef.current = phaseKey;
+    const latest = roomRef.current;
+    if (latest.status === 'reveal') {
+      void runAction(() => advanceOrFinish(roomCode, latest, getServerNow()));
+    }
+  }, [room.status, phaseCountdownSec, autoPaused, qKey, roomCode, getServerNow]);
 
   useEffect(() => {
     if (
@@ -467,9 +588,15 @@ export function HostView({
                     Жіберілді: {submittedCount} / {playersList.length}
                   </span>
                 </span>
-                {isExpired && (
-                  <span className="text-xs font-semibold text-[#ba2623]">Уақыт аяқталды</span>
-                )}
+                {allOnlineSubmitted ? (
+                  <span className="text-xs font-semibold text-[#10a37f]">
+                    Барлығы жауап берді — автоматты түрде ашылуда...
+                  </span>
+                ) : isExpired ? (
+                  <span className="text-xs font-semibold text-[#ba2623]">
+                    Уақыт аяқталды — автоматты түрде ашылуда...
+                  </span>
+                ) : null}
               </div>
 
               {currentQuestion.round === 1 ? (
@@ -583,20 +710,39 @@ export function HostView({
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-[#e6e6e6]">
-              <p className="text-xs text-[#676767]">
-                {currentQuestion.round === 3
-                  ? '3-раундта жүргізушінің «Сарапшы таңдауы» +150 бонус береді.'
-                  : 'Дауыс беру аяқталғанда нәтижелер мен эталон аударманы ашыңыз.'}
-              </p>
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => runAction(() => revealAndScore(roomCode, room))}
-                className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>Нәтижені ашу</span>
-                <SkipNext size={16} />
-              </button>
+              <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#676767]">
+                <span className="rounded-full bg-[#f4f4f4] px-3 py-1 font-mono-code font-semibold text-[#0d0d0d]">
+                  {autoPaused
+                    ? 'Кідіртілді'
+                    : `Автоматты ашылу: ${phaseCountdownSec ?? 0} сек`}
+                </span>
+                <span>
+                  {allOnlineVoted && (currentQuestion.round === 3 || isTwoPlayerMode) && !expertPickUid
+                    ? 'Барлығы дауыс берді — Сарапшы таңдауын белгілеңіз немесе күтіңіз.'
+                    : currentQuestion.round === 3
+                    ? '3-раундта жүргізушінің «Сарапшы таңдауы» +150 бонус береді.'
+                    : 'Барлығы дауыс бергенде немесе уақыт біткенде нәтиже автоматты ашылады.'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAutoPaused((p) => !p)}
+                  className="btn-secondary h-11 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {autoPaused ? <Play size={15} /> : <Pause size={15} />}
+                  <span>{autoPaused ? 'Жалғастыру' : 'Кідірту'}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => runAction(() => revealAndScore(roomCode, room))}
+                  className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Нәтижені ашу</span>
+                  <SkipNext size={16} />
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -788,19 +934,42 @@ export function HostView({
                 })}
               </div>
 
-              <button
-                type="button"
-                disabled={actionBusy}
-                onClick={() => runAction(() => advanceOrFinish(roomCode, room, getServerNow()))}
-                className="btn-primary w-full h-11 px-5 inline-flex items-center justify-center gap-2 cursor-pointer"
-              >
-                <span>
-                  {room.flatIndex + 1 >= QUESTIONS.length
-                    ? 'Қорытынды подиумға өту'
-                    : 'Келесі сұрақ'}
-                </span>
-                <SkipNext size={16} />
-              </button>
+              <div className="space-y-2.5 pt-2 border-t border-[#e6e6e6]">
+                <div className="w-full h-1 rounded-full bg-[#ececec] overflow-hidden">
+                  <div
+                    className="h-full bg-[#0d0d0d] transition-all duration-500"
+                    style={{
+                      width: `${Math.round(
+                        ((phaseCountdownSec ?? 0) / (currentQuestion.round === 1 ? 6 : 8)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => runAction(() => advanceOrFinish(roomCode, room, getServerNow()))}
+                  className="btn-primary w-full h-11 px-5 inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>
+                    {room.flatIndex + 1 >= QUESTIONS.length
+                      ? 'Қорытынды подиумға өту'
+                      : 'Келесі сұрақ'}
+                    {!autoPaused && phaseCountdownSec !== null ? ` (${phaseCountdownSec} сек)` : ''}
+                  </span>
+                  <SkipNext size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAutoPaused((p) => !p)}
+                  className="btn-secondary w-full h-10 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {autoPaused ? <Play size={14} /> : <Pause size={14} />}
+                  <span>
+                    {autoPaused ? 'Автоматты өтуді жалғастыру' : 'Талқылау үшін кідірту'}
+                  </span>
+                </button>
+              </div>
             </div>
           </div>
         )}
