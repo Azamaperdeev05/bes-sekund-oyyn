@@ -48,11 +48,9 @@ export function RulesOverlay({ open, onClose }: RulesOverlayProps) {
                     <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 font-mono-code font-semibold text-[#0d0d0d]">
                       {meta.durationSec} сек
                     </span>
-                    {meta.wordLimit && (
-                      <span className="rounded-full bg-[#e8f3fe] px-2.5 py-0.5 font-semibold text-[#0c274a]">
-                        макс. {meta.wordLimit} сөз
-                      </span>
-                    )}
+                    <span className="rounded-full bg-[#e8f3fe] px-2.5 py-0.5 font-semibold text-[#0c274a]">
+                      {meta.optionCount} нұсқа
+                    </span>
                     {meta.multiplier > 1 && (
                       <span className="rounded-full bg-[#ab68ff]/15 px-2.5 py-0.5 font-semibold text-[#0d0d0d]">
                         x{meta.multiplier}
@@ -74,11 +72,11 @@ export function RulesOverlay({ open, onClose }: RulesOverlayProps) {
         </div>
 
         <div className="rounded-xl bg-[#e8f3fe] p-4 text-xs text-[#0c274a] space-y-1">
-          <div className="font-semibold">Автоматты өту және 2 ойыншы режимі:</div>
+          <div className="font-semibold">Толық автоматты формат:</div>
           <p>
-            Барлық ойыншы жауап бергенде немесе таймер біткенде жауаптар мен келесі сұрақ
-            автоматты түрде ашылады (жүргізуші кез келген сәтте кідірте алады). Егер дәл 2
-            ойыншы ойнаса, 1–5 жұлдызды бағалау режимі іске қосылады.
+            Ойында қолмен мәтін теру жоқ — барлық сұрақтарда телефоннан дайын нұсқаны
+            түртіп таңдайсыз. Барлық ойыншы таңдағанда немесе таймер біткенде жауап
+            пен келесі сұрақ автоматты түрде ашылады.
           </p>
         </div>
       </div>

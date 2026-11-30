@@ -12,7 +12,7 @@ import { db } from '../lib/firebase';
 import { QUESTIONS, getQuestionKey } from '../data/questions';
 import type { PlayerRecord, RoomData } from '../types/game';
 import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
-import { calculateOpenRoundDeltas, calculateRound1Points } from '../utils/scoring';
+import { calculateOptionPoints } from '../utils/scoring';
 
 const MAX_PLAYERS = 10;
 
@@ -38,7 +38,7 @@ export async function createRoom(hostUid: string): Promise<string> {
         questionIndex: 0,
         flatIndex: 0,
         timerEndsAt: 0,
-        timerDurationSec: 15,
+        timerDurationSec: 25,
         createdAt: Date.now(),
       };
       await set(roomRef, initialRoom);
@@ -71,11 +71,10 @@ async function writePlayerJoin(
       online: true,
       joinedAt: Date.now(),
       stats: {
-        r1Correct: 0,
-        r1TotalTimeMs: 0,
-        openWordsTotal: 0,
-        openSubmissionsCount: 0,
-        votesReceived: 0,
+        totalCorrect: 0,
+        totalCorrectTimeMs: 0,
+        r3Correct: 0,
+        r3Score: 0,
       },
     };
     await set(playerRef, record);
@@ -253,7 +252,7 @@ export async function startQuestion(
   });
 }
 
-export async function submitRound1Answer(
+export async function submitOptionAnswer(
   roomCode: string,
   qKey: string,
   uid: string,
@@ -266,80 +265,6 @@ export async function submitRound1Answer(
     elapsedMs: Math.max(0, Math.round(elapsedMs)),
     submittedAt: Date.now(),
   });
-}
-
-export async function submitOpenAnswer(
-  roomCode: string,
-  qKey: string,
-  uid: string,
-  text: string,
-  wordCount: number,
-  elapsedMs: number
-): Promise<void> {
-  const database = requireDb();
-  await set(ref(database, `rooms/${roomCode}/submissions/${qKey}/${uid}`), {
-    text: text.trim(),
-    wordCount,
-    elapsedMs: Math.max(0, Math.round(elapsedMs)),
-    submittedAt: Date.now(),
-  });
-}
-
-export async function moveToVoting(roomCode: string, room: RoomData): Promise<void> {
-  const database = requireDb();
-  const question = QUESTIONS[room.flatIndex];
-  if (!question || question.round === 1) {
-    await revealAndScore(roomCode, room);
-    return;
-  }
-
-  const qKey = getQuestionKey(question.round, question.questionIndex);
-  const subs = room.submissions?.[qKey] ?? {};
-  const validSubs = Object.values(subs).filter(
-    (s) => Boolean(s?.text?.trim()) && (s.wordCount ?? 0) > 0 && (s.wordCount ?? 0) <= question.wordLimit
-  );
-
-  if (validSubs.length <= 1) {
-    await revealAndScore(roomCode, room);
-    return;
-  }
-
-  await update(ref(database, `rooms/${roomCode}`), {
-    status: 'voting',
-    timerEndsAt: 0,
-  });
-}
-
-export async function castVote(
-  roomCode: string,
-  qKey: string,
-  voterUid: string,
-  targetUid: string,
-  rating?: number
-): Promise<void> {
-  const database = requireDb();
-  if (voterUid === targetUid) {
-    throw new Error('Өз жауабыңызға дауыс беруге болмайды.');
-  }
-  const payload =
-    typeof rating === 'number'
-      ? { targetUid, rating, votedAt: Date.now() }
-      : { targetUid, votedAt: Date.now() };
-  await set(ref(database, `rooms/${roomCode}/votes/${qKey}/${voterUid}`), payload);
-}
-
-export async function setExpertPick(
-  roomCode: string,
-  qKey: string,
-  targetUid: string | null
-): Promise<void> {
-  const database = requireDb();
-  const pickRef = ref(database, `rooms/${roomCode}/expertPicks/${qKey}`);
-  if (!targetUid) {
-    await remove(pickRef);
-  } else {
-    await set(pickRef, targetUid);
-  }
 }
 
 export async function revealAndScore(roomCode: string, room: RoomData): Promise<void> {
@@ -359,8 +284,6 @@ export async function revealAndScore(roomCode: string, room: RoomData): Promise<
   const players = room.players ?? {};
   const playerUids = Object.keys(players);
   const subs = room.submissions?.[qKey] ?? {};
-  const votes = room.votes?.[qKey] ?? {};
-  const expertPickUid = room.expertPicks?.[qKey];
 
   const updates: Record<string, unknown> = {
     status: 'reveal',
@@ -368,57 +291,40 @@ export async function revealAndScore(roomCode: string, room: RoomData): Promise<
     [`scored/${qKey}`]: true,
   };
 
-  if (question.round === 1) {
-    for (const uid of playerUids) {
-      const player = players[uid];
-      const sub = subs[uid];
-      const isCorrect = sub?.optionIndex === question.correctIndex;
-      const elapsedMs = sub?.elapsedMs ?? question.durationSec * 1000;
-      const pts = calculateRound1Points(isCorrect, elapsedMs, question.durationSec);
+  for (const uid of playerUids) {
+    const player = players[uid];
+    const sub = subs[uid];
+    const isCorrect = sub?.optionIndex === question.correctIndex;
+    const elapsedMs = sub?.elapsedMs ?? question.durationSec * 1000;
+    const pts = calculateOptionPoints(
+      question.round,
+      isCorrect,
+      elapsedMs,
+      question.durationSec
+    );
 
-      updates[`players/${uid}/score`] = (player.score ?? 0) + pts.total;
-      if (isCorrect) {
-        updates[`players/${uid}/stats/r1Correct`] = (player.stats?.r1Correct ?? 0) + 1;
-        updates[`players/${uid}/stats/r1TotalTimeMs`] =
-          (player.stats?.r1TotalTimeMs ?? 0) + elapsedMs;
+    updates[`players/${uid}/score`] = (player.score ?? 0) + pts.total;
+    if (isCorrect) {
+      updates[`players/${uid}/stats/totalCorrect`] =
+        (player.stats?.totalCorrect ?? 0) + 1;
+      updates[`players/${uid}/stats/totalCorrectTimeMs`] =
+        (player.stats?.totalCorrectTimeMs ?? 0) + elapsedMs;
+      if (question.round === 3) {
+        updates[`players/${uid}/stats/r3Correct`] =
+          (player.stats?.r3Correct ?? 0) + 1;
+        updates[`players/${uid}/stats/r3Score`] =
+          (player.stats?.r3Score ?? 0) + pts.total;
       }
-      updates[`lastRoundDeltas/${qKey}/${uid}`] = {
-        delta: pts.total,
-        reason: isCorrect
-          ? `Дұрыс (+${pts.base}) · Жылдамдық (+${pts.speedBonus})`
-          : sub?.optionIndex !== undefined
-          ? 'Қате нұсқа'
-          : 'Жауап үлгермеді',
-      };
     }
-  } else {
-    const { deltas, votesReceivedByUid } = calculateOpenRoundDeltas({
-      round: question.round,
-      wordLimit: question.wordLimit,
-      playerUids,
-      submissions: subs,
-      votes,
-      expertPickUid,
-    });
 
-    for (const uid of playerUids) {
-      const player = players[uid];
-      const sub = subs[uid];
-      const deltaRec = deltas[uid] ?? { delta: 0, reason: '' };
-      const wordCount = sub?.wordCount ?? 0;
-      const isValid = Boolean(sub?.text?.trim()) && wordCount > 0 && wordCount <= question.wordLimit;
-
-      updates[`players/${uid}/score`] = (player.score ?? 0) + deltaRec.delta;
-      if (isValid) {
-        updates[`players/${uid}/stats/openWordsTotal`] =
-          (player.stats?.openWordsTotal ?? 0) + wordCount;
-        updates[`players/${uid}/stats/openSubmissionsCount`] =
-          (player.stats?.openSubmissionsCount ?? 0) + 1;
-      }
-      updates[`players/${uid}/stats/votesReceived`] =
-        (player.stats?.votesReceived ?? 0) + (votesReceivedByUid[uid] ?? 0);
-      updates[`lastRoundDeltas/${qKey}/${uid}`] = deltaRec;
-    }
+    updates[`lastRoundDeltas/${qKey}/${uid}`] = {
+      delta: pts.total,
+      reason: isCorrect
+        ? `Дұрыс (+${pts.base}) · Жылдамдық (+${pts.speedBonus})`
+        : sub?.optionIndex !== undefined
+        ? 'Қате нұсқа'
+        : 'Уақыт үлгермеді',
+    };
   }
 
   await update(ref(database, `rooms/${roomCode}`), updates);
@@ -458,10 +364,8 @@ export async function resetRoomToLobby(roomCode: string, room: RoomData): Promis
     questionIndex: 0,
     flatIndex: 0,
     timerEndsAt: 0,
-    timerDurationSec: 15,
+    timerDurationSec: 25,
     submissions: null,
-    votes: null,
-    expertPicks: null,
     scored: null,
     lastRoundDeltas: null,
   };
@@ -469,11 +373,10 @@ export async function resetRoomToLobby(roomCode: string, room: RoomData): Promis
   for (const uid of Object.keys(players)) {
     updates[`players/${uid}/score`] = 0;
     updates[`players/${uid}/stats`] = {
-      r1Correct: 0,
-      r1TotalTimeMs: 0,
-      openWordsTotal: 0,
-      openSubmissionsCount: 0,
-      votesReceived: 0,
+      totalCorrect: 0,
+      totalCorrectTimeMs: 0,
+      r3Correct: 0,
+      r3Score: 0,
     };
   }
 

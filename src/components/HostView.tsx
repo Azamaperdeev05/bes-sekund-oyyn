@@ -14,7 +14,6 @@ import {
   Play,
   Qr,
   Refresh,
-  Star,
   Trash,
   Users,
   VolumeCross,
@@ -24,19 +23,16 @@ import { QUESTIONS, ROUND_META, getQuestionKey } from '../data/questions';
 import { useCountdown } from '../hooks/useServerClock';
 import {
   advanceOrFinish,
-  moveToVoting,
   removePlayer,
   resetRoomToLobby,
   revealAndScore,
-  setExpertPick,
   startQuestion,
   startRoundIntro,
 } from '../services/roomService';
 import type { RoomData } from '../types/game';
 import { celebrateAwardCeremony } from '../utils/celebration';
-import { computeNominations, deterministicShuffle } from '../utils/scoring';
+import { computeNominations } from '../utils/scoring';
 import { studioSound } from '../utils/sound';
-import { countWords } from '../utils/wordCount';
 import { RulesOverlay } from './RulesOverlay';
 
 interface HostViewProps {
@@ -81,8 +77,6 @@ export function HostView({
   }, [room.players]);
 
   const submissionsMap = room.submissions?.[qKey] ?? {};
-  const votesMap = room.votes?.[qKey] ?? {};
-  const expertPickUid = room.expertPicks?.[qKey];
   const deltasMap = room.lastRoundDeltas?.[qKey] ?? {};
 
   const { remainingSec, progress, isExpired } = useCountdown(
@@ -101,34 +95,6 @@ export function HostView({
     return playersList.filter((p) => Boolean(submissionsMap[p.uid])).length;
   }, [playersList, submissionsMap]);
 
-  const validOpenSubmissions = useMemo(() => {
-    if (currentQuestion.round === 1) return [];
-    const items = Object.entries(submissionsMap)
-      .filter(([, sub]) => Boolean(sub?.text?.trim()))
-      .map(([uid, sub]) => ({
-        uid,
-        text: sub.text ?? '',
-        wordCount: sub.wordCount ?? countWords(sub.text ?? ''),
-        elapsedMs: sub.elapsedMs ?? 0,
-        isValidLength:
-          (sub.wordCount ?? countWords(sub.text ?? '')) > 0 &&
-          (sub.wordCount ?? countWords(sub.text ?? '')) <= currentQuestion.wordLimit,
-      }));
-    return deterministicShuffle(items, `${roomCode}:${qKey}`);
-  }, [submissionsMap, currentQuestion, roomCode, qKey]);
-
-  const isTwoPlayerMode =
-    playersList.length === 2 ||
-    validOpenSubmissions.filter((s) => s.isValidLength).length === 2;
-
-  const expectedVotersCount = useMemo(() => {
-    const validCount = validOpenSubmissions.filter((s) => s.isValidLength).length;
-    if (validCount <= 1) return 0;
-    return playersList.length;
-  }, [playersList.length, validOpenSubmissions]);
-
-  const votesCastCount = Object.keys(votesMap).length;
-
   const onlinePlayers = useMemo(() => {
     const active = playersList.filter((p) => p.online);
     return active.length > 0 ? active : playersList;
@@ -138,15 +104,7 @@ export function HostView({
     onlinePlayers.length > 0 &&
     onlinePlayers.every((p) => Boolean(submissionsMap[p.uid]));
 
-  const eligibleVoters = useMemo(() => {
-    return onlinePlayers.filter((p) =>
-      validOpenSubmissions.some((s) => s.uid !== p.uid && s.isValidLength)
-    );
-  }, [onlinePlayers, validOpenSubmissions]);
-
-  const allOnlineVoted =
-    eligibleVoters.length > 0 &&
-    eligibleVoters.every((p) => Boolean(votesMap[p.uid]));
+  const revealDurationSec = currentQuestion.round === 1 ? 10 : 12;
 
   useEffect(() => {
     setAutoPaused(false);
@@ -154,24 +112,16 @@ export function HostView({
       autoAdvanceKeyRef.current = '';
       setPhaseCountdownSec(null);
     } else if (room.status === 'round_intro') {
-      setPhaseCountdownSec(12);
-    } else if (room.status === 'voting') {
-      setPhaseCountdownSec(30);
+      setPhaseCountdownSec(10);
     } else if (room.status === 'reveal') {
-      setPhaseCountdownSec(currentQuestion.round === 1 ? 10 : 14);
+      setPhaseCountdownSec(currentQuestion.round === 1 ? 10 : 12);
     } else {
       setPhaseCountdownSec(null);
     }
   }, [room.status, qKey, currentQuestion.round]);
 
   useEffect(() => {
-    if (
-      room.status !== 'round_intro' &&
-      room.status !== 'voting' &&
-      room.status !== 'reveal'
-    ) {
-      return;
-    }
+    if (room.status !== 'round_intro' && room.status !== 'reveal') return;
     if (autoPaused) return;
     const interval = window.setInterval(() => {
       setPhaseCountdownSec((prev) => {
@@ -202,58 +152,17 @@ export function HostView({
     const phaseKey = `question:${qKey}`;
     if (autoAdvanceKeyRef.current === phaseKey) return;
 
-    const delayMs = isExpired ? 700 : 1500;
+    const delayMs = isExpired ? 700 : 1200;
     const timer = window.setTimeout(() => {
       if (autoAdvanceKeyRef.current === phaseKey) return;
       autoAdvanceKeyRef.current = phaseKey;
       const latest = roomRef.current;
       if (latest.status !== 'question') return;
-      if (currentQuestion.round === 1) {
-        void runAction(() => revealAndScore(roomCode, latest));
-      } else {
-        void runAction(() => moveToVoting(roomCode, latest));
-      }
+      void runAction(() => revealAndScore(roomCode, latest));
     }, delayMs);
 
     return () => window.clearTimeout(timer);
-  }, [room.status, room.timerEndsAt, isExpired, allOnlineSubmitted, qKey, currentQuestion.round, roomCode]);
-
-  useEffect(() => {
-    if (room.status !== 'voting' || currentQuestion.round === 1) return;
-    if (!allOnlineVoted) return;
-
-    const needsExpertCheck = currentQuestion.round === 3 || isTwoPlayerMode;
-    if (needsExpertCheck && !expertPickUid) {
-      setPhaseCountdownSec((prev) => (prev !== null && prev > 8 ? 8 : prev));
-      return;
-    }
-
-    const phaseKey = `voting:${qKey}`;
-    if (autoAdvanceKeyRef.current === phaseKey) return;
-
-    const timer = window.setTimeout(() => {
-      if (autoAdvanceKeyRef.current === phaseKey) return;
-      autoAdvanceKeyRef.current = phaseKey;
-      const latest = roomRef.current;
-      if (latest.status !== 'voting') return;
-      void runAction(() => revealAndScore(roomCode, latest));
-    }, 1500);
-
-    return () => window.clearTimeout(timer);
-  }, [room.status, currentQuestion.round, allOnlineVoted, isTwoPlayerMode, expertPickUid, qKey, roomCode]);
-
-  useEffect(() => {
-    if (room.status !== 'voting' || autoPaused) return;
-    if (phaseCountdownSec !== 0) return;
-
-    const phaseKey = `voting:${qKey}`;
-    if (autoAdvanceKeyRef.current === phaseKey) return;
-    autoAdvanceKeyRef.current = phaseKey;
-    const latest = roomRef.current;
-    if (latest.status === 'voting') {
-      void runAction(() => revealAndScore(roomCode, latest));
-    }
-  }, [room.status, phaseCountdownSec, autoPaused, qKey, roomCode]);
+  }, [room.status, room.timerEndsAt, isExpired, allOnlineSubmitted, qKey, roomCode]);
 
   useEffect(() => {
     if (room.status !== 'reveal' || autoPaused) return;
@@ -460,7 +369,7 @@ export function HostView({
                     Қосылған ойыншылар ({playersList.length} / 10)
                   </h2>
                   <p className="text-sm text-[#676767] mt-0.5">
-                    2 ойыншы болса, 1–5 бағалау режимі автоматты іске қосылады.
+                    «Ойынды бастау» басқан соң бүкіл ойын автоматты түрде жүреді.
                   </p>
                 </div>
 
@@ -500,7 +409,7 @@ export function HostView({
 
                 <div className="pt-2 border-t border-[#e6e6e6] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                   <span className="text-xs text-[#676767]">
-                    10 тапсырма · 3 кезең · RU → KZ және EN → KZ
+                    10 тапсырма · 3 кезең · Қолмен жазу жоқ (тек таңдау)
                   </span>
                   <button
                     type="button"
@@ -524,7 +433,7 @@ export function HostView({
                       </div>
                       <div className="text-[#676767]">{m.mechanics}</div>
                       <div className="font-mono-code font-medium text-[#0d0d0d]">
-                        {m.durationSec} сек
+                        {m.durationSec} сек · {m.optionCount} нұсқа
                       </div>
                     </div>
                   );
@@ -549,11 +458,9 @@ export function HostView({
                 <span className="rounded-full bg-white border border-[#d9d9d9] px-3 py-1 font-mono-code font-semibold text-[#0d0d0d]">
                   {roundMeta.durationSec} сек
                 </span>
-                {roundMeta.wordLimit && (
-                  <span className="rounded-full bg-[#e8f3fe] px-3 py-1 font-semibold text-[#0c274a]">
-                    Макс. {roundMeta.wordLimit} сөз
-                  </span>
-                )}
+                <span className="rounded-full bg-[#e8f3fe] px-3 py-1 font-semibold text-[#0c274a]">
+                  {roundMeta.optionCount} нұсқа
+                </span>
                 {roundMeta.multiplier > 1 && (
                   <span className="rounded-full bg-[#ab68ff]/15 px-3 py-1 font-semibold text-[#0d0d0d]">
                     x{roundMeta.multiplier} ұпай
@@ -589,7 +496,7 @@ export function HostView({
               <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
                 <div
                   className="h-full bg-[#0d0d0d] transition-all duration-500"
-                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 12) * 100)}%` }}
+                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 10) * 100)}%` }}
                 />
               </div>
 
@@ -622,14 +529,12 @@ export function HostView({
                 <span className="rounded-full bg-white border border-[#e6e6e6] px-3 py-1 text-xs font-semibold text-[#424242]">
                   {currentQuestion.languagePair}
                 </span>
+                <span className="rounded-full bg-[#e8f3fe] px-3 py-1 text-xs font-semibold text-[#0c274a]">
+                  {currentQuestion.options.length} нұсқа
+                </span>
                 {currentQuestion.round === 3 && (
                   <span className="rounded-full bg-[#ab68ff]/15 px-3 py-1 text-xs font-semibold text-[#0d0d0d]">
                     x2 ҰПАЙ
-                  </span>
-                )}
-                {currentQuestion.round !== 1 && (
-                  <span className="rounded-full bg-[#e8f3fe] px-3 py-1 text-xs font-semibold text-[#0c274a]">
-                    Лимит: макс. {currentQuestion.wordLimit} сөз
                   </span>
                 )}
               </div>
@@ -677,318 +582,104 @@ export function HostView({
               )}
             </div>
 
-            {currentQuestion.round === 1 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                {currentQuestion.options.map((opt, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-lg bg-white border border-[#e6e6e6] p-4 flex items-start gap-3"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-[#0d0d0d] text-white text-xs font-semibold flex items-center justify-center shrink-0">
-                      {OPTION_LETTERS[idx]}
-                    </span>
-                    <span className="text-base text-[#0d0d0d]">{opt.text}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-4 border-t border-[#e6e6e6]">
-              <div className="flex items-center gap-3 text-sm">
-                <span className="inline-flex items-center gap-2 rounded-full bg-[#f4f4f4] px-3.5 py-1.5 text-xs font-semibold text-[#0d0d0d]">
-                  <CheckCircle size={15} className="text-[#10a37f]" />
-                  <span>
-                    Жіберілді: {submittedCount} / {playersList.length}
-                  </span>
-                </span>
-                {allOnlineSubmitted ? (
-                  <span className="text-xs font-semibold text-[#10a37f]">
-                    Барлығы жауап берді — автоматты түрде өтуде...
-                  </span>
-                ) : isExpired ? (
-                  <span className="text-xs font-semibold text-[#ba2623]">
-                    Уақыт аяқталды — автоматты түрде өтуде...
-                  </span>
-                ) : (
-                  <span className="text-xs text-[#676767]">
-                    Барлығы жібергенде немесе таймер біткенде келесі кезең өзі ашылады
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {room.status === 'voting' && currentQuestion.round !== 1 && (
-          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 sm:p-8 space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <span className="text-xs font-semibold text-[#676767]">
-                  {isTwoPlayerMode
-                    ? '2 ойыншы режимі · 1–5 бағалау + Сарапшы таңдауы'
-                    : 'Жасырын дауыс беру кезеңі'}
-                </span>
-                <h2 className="text-2xl font-semibold text-[#0d0d0d] mt-0.5">
-                  Ең дәл әрі ықшам аударманы таңдаңыз
-                </h2>
-              </div>
-              <span className="rounded-full bg-[#f4f4f4] px-3.5 py-1.5 text-xs font-semibold text-[#0d0d0d]">
-                Дауыс берілді: {votesCastCount} / {expectedVotersCount}
-              </span>
-            </div>
-
-            <div className="rounded-xl bg-[#e8f3fe] px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-[#0c274a]">
-              <BookOpen size={16} className="shrink-0 mt-0.5" />
-              <div>
-                <span className="font-semibold">Дауыс беру шарты: </span>
-                <span>
-                  {isTwoPlayerMode
-                    ? '2 ойыншы режимі: әркім қарсыласының аудармасын 1–5 шкаламен бағалайды (өз жауабына дауыс беру бұғатталған). Жүргізуші Сарапшы таңдауын қоса алады.'
-                    : 'Барлық жауап авторы жасырын көрсетіледі. Әр ойыншы мағынаны ең дәл әрі ықшам жеткізген бөтен нұсқаға 1 дауыс береді.'}
-                </span>
-              </div>
-            </div>
-
-            <div className="rounded-xl bg-[#f4f4f4] px-5 py-4 text-sm text-[#424242]">
-              «{currentQuestion.sourceText}»
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {validOpenSubmissions.map((sub, idx) => {
-                const isExpertPick = expertPickUid === sub.uid;
-                const canExpertPick =
-                  (currentQuestion.round === 3 || isTwoPlayerMode) && sub.isValidLength;
-                return (
-                  <div
-                    key={sub.uid}
-                    className={`rounded-xl p-5 flex flex-col justify-between gap-4 border transition-colors ${
-                      isExpertPick
-                        ? 'bg-[#e8f3fe] border-[#3a83f7]'
-                        : 'bg-[#f4f4f4] border-transparent'
-                    }`}
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#676767]">
-                          Нұсқа #{idx + 1} (Авторы жасырын)
-                        </span>
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 font-mono-code text-xs font-semibold ${
-                            sub.isValidLength
-                              ? 'bg-white text-[#0d0d0d] border border-[#e6e6e6]'
-                              : 'bg-[#fff0f0] text-[#ba2623]'
-                          }`}
-                        >
-                          {sub.wordCount} / {currentQuestion.wordLimit} сөз
-                        </span>
-                      </div>
-                      <p className="text-base font-medium text-[#0d0d0d]">«{sub.text}»</p>
-                    </div>
-
-                    {canExpertPick && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          runAction(() =>
-                            setExpertPick(roomCode, qKey, isExpertPick ? null : sub.uid)
-                          )
-                        }
-                        className={`h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
-                          isExpertPick
-                            ? 'bg-[#0d0d0d] text-white'
-                            : 'bg-white border border-[#d9d9d9] text-[#0d0d0d] hover:bg-[#f9f9f9]'
-                        }`}
-                      >
-                        <Star size={14} weight={isExpertPick ? 'Filled' : 'Outline'} />
-                        <span>
-                          {isExpertPick
-                            ? `Сарапшы таңдауы (+${currentQuestion.round === 3 ? 150 : 100})`
-                            : `Сарапшы таңдауын беру (+${currentQuestion.round === 3 ? 150 : 100})`}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="space-y-3 pt-4 border-t border-[#e6e6e6]">
-              <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {currentQuestion.options.map((opt, idx) => (
                 <div
-                  className="h-full bg-[#0d0d0d] transition-all duration-500"
-                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 30) * 100)}%` }}
-                />
-              </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2.5 text-xs text-[#676767]">
-                  <span className="rounded-full bg-[#f4f4f4] px-3 py-1 font-mono-code font-semibold text-[#0d0d0d]">
-                    {autoPaused
-                      ? 'Кідіртілді'
-                      : `Нәтиже автоматты ашылады: ${phaseCountdownSec ?? 0} сек`}
-                  </span>
-                  <span>
-                    {allOnlineVoted && (currentQuestion.round === 3 || isTwoPlayerMode) && !expertPickUid
-                      ? 'Барлығы дауыс берді — қаласаңыз Сарапшы таңдауын белгілеңіз.'
-                      : 'Барлығы дауыс бергенде немесе уақыт біткенде нәтиже өзі ашылады.'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setAutoPaused((p) => !p)}
-                  className="btn-secondary h-10 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  key={idx}
+                  className="rounded-lg bg-white border border-[#e6e6e6] p-4 flex items-start gap-3"
                 >
-                  {autoPaused ? <Play size={14} /> : <Pause size={14} />}
-                  <span>{autoPaused ? 'Жалғастыру' : 'Кідірту'}</span>
-                </button>
-              </div>
+                  <span className="w-7 h-7 rounded-full bg-[#0d0d0d] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                    {OPTION_LETTERS[idx]}
+                  </span>
+                  <span className="text-base text-[#0d0d0d]">{opt.text}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#e6e6e6]">
+              <span className="inline-flex items-center gap-2 rounded-full bg-[#f4f4f4] px-3.5 py-1.5 text-xs font-semibold text-[#0d0d0d]">
+                <CheckCircle size={15} className="text-[#10a37f]" />
+                <span>
+                  Таңдады: {submittedCount} / {playersList.length}
+                </span>
+              </span>
+              {allOnlineSubmitted ? (
+                <span className="text-xs font-semibold text-[#10a37f]">
+                  Барлығы таңдады — жауап автоматты ашылуда...
+                </span>
+              ) : isExpired ? (
+                <span className="text-xs font-semibold text-[#ba2623]">
+                  Уақыт аяқталды — жауап автоматты ашылуда...
+                </span>
+              ) : (
+                <span className="text-xs text-[#676767]">
+                  Барлығы таңдағанда немесе таймер біткенде нәтиже өзі ашылады
+                </span>
+              )}
             </div>
           </div>
         )}
 
         {room.status === 'reveal' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 space-y-6">
-              {currentQuestion.round === 1 ? (
-                <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
-                  <div className="space-y-1">
-                    <span className="text-xs font-semibold text-[#10a37f]">
-                      1-раунд талдауы · {currentQuestion.method}
-                    </span>
-                    <h2 className="text-xl font-semibold text-[#0d0d0d]">
-                      «{currentQuestion.sourceText}»
-                    </h2>
-                  </div>
+            <div className="lg:col-span-8 rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
+              <div className="space-y-1">
+                <span className="text-xs font-semibold text-[#10a37f]">
+                  {currentQuestion.round}-раунд талдауы · {currentQuestion.method}
+                </span>
+                <h2 className="text-xl font-semibold text-[#0d0d0d]">
+                  «{currentQuestion.sourceText}»
+                </h2>
+              </div>
 
-                  <div className="space-y-3">
-                    {currentQuestion.options.map((opt, idx) => {
-                      const isCorrect = idx === currentQuestion.correctIndex;
-                      const voters = playersList.filter(
-                        (p) => submissionsMap[p.uid]?.optionIndex === idx
-                      );
-                      return (
-                        <div
-                          key={idx}
-                          className={`rounded-xl p-4 border space-y-1.5 ${
-                            isCorrect
-                              ? 'bg-[#f4fbf8] border-[#10a37f]'
-                              : 'bg-[#f4f4f4] border-transparent'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`w-6 h-6 rounded-full text-xs font-semibold flex items-center justify-center ${
-                                  isCorrect
-                                    ? 'bg-[#10a37f] text-white'
-                                    : 'bg-white border border-[#d9d9d9] text-[#424242]'
-                                }`}
-                              >
-                                {OPTION_LETTERS[idx]}
-                              </span>
-                              <span
-                                className={`text-xs font-semibold ${
-                                  isCorrect ? 'text-[#10a37f]' : 'text-[#676767]'
-                                }`}
-                              >
-                                {opt.categoryLabel}
-                              </span>
-                            </div>
-                            <span className="text-xs font-medium text-[#676767]">
-                              {voters.length} ойыншы
-                            </span>
-                          </div>
-                          <p className="text-base text-[#0d0d0d]">{opt.text}</p>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="rounded-xl bg-[#f4f4f4] p-4 text-sm text-[#424242]">
-                    <span className="font-semibold text-[#0d0d0d]">Түсіндірме: </span>
-                    {currentQuestion.explanation}
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
-                  <div className="rounded-xl bg-[#f4fbf8] border border-[#10a37f] p-5 space-y-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#10a37f]">
-                        Эталон аударма ({countWords(currentQuestion.referenceAnswer)} сөз)
-                      </span>
-                      <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 text-xs font-semibold text-[#0d0d0d]">
-                        {currentQuestion.method}
-                      </span>
-                    </div>
-                    <p className="text-xl font-semibold text-[#0d0d0d]">
-                      «{currentQuestion.referenceAnswer}»
-                    </p>
-                    <p className="text-sm text-[#424242]">{currentQuestion.explanation}</p>
-                  </div>
-
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-semibold text-[#676767]">
-                      Қатысушылардың аудармалары
-                    </h3>
-                    {validOpenSubmissions.length === 0 ? (
-                      <div className="rounded-xl bg-[#f4f4f4] p-5 text-sm text-[#676767]">
-                        Бұл сұраққа жауап жіберілмеді.
-                      </div>
-                    ) : (
-                      validOpenSubmissions.map((sub) => {
-                        const author = playersList.find((p) => p.uid === sub.uid);
-                        const isExpert = expertPickUid === sub.uid;
-                        const receivedVotes = Object.values(votesMap).filter(
-                          (v) => v.targetUid === sub.uid
-                        );
-                        const delta = deltasMap[sub.uid]?.delta ?? 0;
-
-                        return (
-                          <div
-                            key={sub.uid}
-                            className={`rounded-xl p-4 border space-y-1.5 ${
-                              isExpert
-                                ? 'bg-[#e8f3fe] border-[#3a83f7]'
-                                : 'bg-[#f4f4f4] border-transparent'
+              <div className="space-y-3">
+                {currentQuestion.options.map((opt, idx) => {
+                  const isCorrect = idx === currentQuestion.correctIndex;
+                  const voters = playersList.filter(
+                    (p) => submissionsMap[p.uid]?.optionIndex === idx
+                  );
+                  return (
+                    <div
+                      key={idx}
+                      className={`rounded-xl p-4 border space-y-1.5 ${
+                        isCorrect
+                          ? 'bg-[#f4fbf8] border-[#10a37f]'
+                          : 'bg-[#f4f4f4] border-transparent'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`w-6 h-6 rounded-full text-xs font-semibold flex items-center justify-center ${
+                              isCorrect
+                                ? 'bg-[#10a37f] text-white'
+                                : 'bg-white border border-[#d9d9d9] text-[#424242]'
                             }`}
                           >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-sm font-semibold text-[#0d0d0d]">
-                                  {author?.name ?? 'Ойыншы'}
-                                </span>
-                                {isExpert && (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0d0d0d] text-white px-2.5 py-0.5 text-[11px] font-semibold">
-                                    <Star size={11} weight="Filled" />
-                                    Сарапшы таңдауы
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 text-xs">
-                                <span className="font-mono-code text-[#676767]">
-                                  {sub.wordCount} сөз
-                                </span>
-                                {isTwoPlayerMode && receivedVotes[0]?.rating ? (
-                                  <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 font-medium text-[#0d0d0d]">
-                                    Баға: {receivedVotes[0].rating}/5
-                                  </span>
-                                ) : (
-                                  <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 font-medium text-[#0d0d0d]">
-                                    {receivedVotes.length} дауыс
-                                  </span>
-                                )}
-                                <span className="font-mono-code font-semibold text-[#10a37f]">
-                                  +{delta}
-                                </span>
-                              </div>
-                            </div>
-                            <p className="text-base text-[#0d0d0d]">«{sub.text}»</p>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-              )}
+                            {OPTION_LETTERS[idx]}
+                          </span>
+                          <span
+                            className={`text-xs font-semibold ${
+                              isCorrect ? 'text-[#10a37f]' : 'text-[#676767]'
+                            }`}
+                          >
+                            {opt.categoryLabel}
+                          </span>
+                        </div>
+                        <span className="text-xs font-medium text-[#676767]">
+                          {voters.length} ойыншы
+                        </span>
+                      </div>
+                      <p className="text-base text-[#0d0d0d]">{opt.text}</p>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl bg-[#f4f4f4] p-4 text-sm text-[#424242]">
+                <span className="font-semibold text-[#0d0d0d]">Түсіндірме: </span>
+                {currentQuestion.explanation}
+              </div>
             </div>
 
             <div className="lg:col-span-4 rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
@@ -1038,7 +729,7 @@ export function HostView({
                     className="h-full bg-[#0d0d0d] transition-all duration-500"
                     style={{
                       width: `${Math.round(
-                        ((phaseCountdownSec ?? 0) / (currentQuestion.round === 1 ? 10 : 14)) * 100
+                        ((phaseCountdownSec ?? 0) / revealDurationSec) * 100
                       )}%`,
                     }}
                   />

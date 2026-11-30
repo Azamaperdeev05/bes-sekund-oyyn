@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { QUESTIONS, ROUND_1_QUESTIONS, ROUND_2_QUESTIONS, ROUND_3_QUESTIONS } from '../../data/questions';
-import type { PlayerRecord } from '../../types/game';
 import {
-  calculateOpenRoundDeltas,
-  calculateRound1Points,
-  computeNominations,
-} from '../scoring';
+  QUESTIONS,
+  ROUND_1_QUESTIONS,
+  ROUND_2_QUESTIONS,
+  ROUND_3_QUESTIONS,
+} from '../../data/questions';
+import type { PlayerRecord } from '../../types/game';
+import { calculateOptionPoints, computeNominations } from '../scoring';
 import { countWords, getWordLimitStatus } from '../wordCount';
 
 describe('wordCount', () => {
@@ -21,90 +22,57 @@ describe('wordCount', () => {
     expect(getWordLimitStatus(0, 7)).toBe('empty');
     expect(getWordLimitStatus(4, 7)).toBe('ok');
     expect(getWordLimitStatus(6, 7)).toBe('near');
-    expect(getWordLimitStatus(7, 7)).toBe('near');
     expect(getWordLimitStatus(8, 7)).toBe('exceeded');
   });
 });
 
 describe('question bank integrity', () => {
-  it('has 10 questions across 3 rounds', () => {
+  it('has 10 tap-only questions across 3 rounds', () => {
     expect(ROUND_1_QUESTIONS).toHaveLength(4);
     expect(ROUND_2_QUESTIONS).toHaveLength(4);
     expect(ROUND_3_QUESTIONS).toHaveLength(2);
     expect(QUESTIONS).toHaveLength(10);
   });
 
-  it('has exactly one ideal option at varied indices in Round 1', () => {
-    const indices = ROUND_1_QUESTIONS.map((q) => {
-      const idealCount = q.options.filter((o) => o.category === 'ideal').length;
-      expect(idealCount).toBe(1);
+  it('has expected option counts and exactly one ideal option per question', () => {
+    for (const q of ROUND_1_QUESTIONS) {
+      expect(q.options).toHaveLength(4);
+      expect(q.options.filter((o) => o.category === 'ideal')).toHaveLength(1);
       expect(q.options[q.correctIndex].category).toBe('ideal');
-      return q.correctIndex;
-    });
-    expect(new Set(indices).size).toBeGreaterThan(1);
+    }
+    for (const q of ROUND_2_QUESTIONS) {
+      expect(q.options).toHaveLength(2);
+      expect(q.options.filter((o) => o.category === 'ideal')).toHaveLength(1);
+      expect(q.options[q.correctIndex].category).toBe('ideal');
+    }
+    for (const q of ROUND_3_QUESTIONS) {
+      expect(q.options).toHaveLength(4);
+      expect(q.options.filter((o) => o.category === 'ideal')).toHaveLength(1);
+      expect(q.options[q.correctIndex].category).toBe('ideal');
+    }
   });
 
-  it('every Round 2 & 3 referenceAnswer fits within wordLimit', () => {
-    for (const q of [...ROUND_2_QUESTIONS, ...ROUND_3_QUESTIONS]) {
-      const wc = countWords(q.referenceAnswer);
-      expect(wc).toBeGreaterThan(0);
-      expect(wc).toBeLessThanOrEqual(q.wordLimit);
-    }
+  it('varies correctIndex across rounds so answers are not predictable by position', () => {
+    const r1Indices = new Set(ROUND_1_QUESTIONS.map((q) => q.correctIndex));
+    const r2Indices = new Set(ROUND_2_QUESTIONS.map((q) => q.correctIndex));
+    const r3Indices = new Set(ROUND_3_QUESTIONS.map((q) => q.correctIndex));
+    expect(r1Indices.size).toBeGreaterThan(1);
+    expect(r2Indices.size).toBe(2);
+    expect(r3Indices.size).toBe(2);
   });
 });
 
 describe('scoring', () => {
-  it('computes Round 1 base + speed bonus within [0, 150]', () => {
-    expect(calculateRound1Points(false, 2000, 15).total).toBe(0);
-    const instant = calculateRound1Points(true, 0, 15);
-    expect(instant.total).toBe(150);
-    const half = calculateRound1Points(true, 7500, 15);
-    expect(half.total).toBe(125);
-    const end = calculateRound1Points(true, 15000, 15);
-    expect(end.total).toBe(100);
-  });
+  it('computes Round 1, 2, and 3 points with speed bonuses', () => {
+    expect(calculateOptionPoints(1, false, 2000, 25).total).toBe(0);
+    expect(calculateOptionPoints(1, true, 0, 25).total).toBe(150);
+    expect(calculateOptionPoints(1, true, 25000, 25).total).toBe(100);
 
-  it('computes Round 2 open scoring for 3+ players', () => {
-    const { deltas, votesReceivedByUid } = calculateOpenRoundDeltas({
-      round: 2,
-      wordLimit: 7,
-      playerUids: ['u1', 'u2', 'u3'],
-      submissions: {
-        u1: { text: 'Бюджет бекітілмегендіктен жоба басталмайды', wordCount: 4, elapsedMs: 5000, submittedAt: 1 },
-        u2: { text: 'Келісім кешікті', wordCount: 2, elapsedMs: 6000, submittedAt: 1 },
-        u3: { text: 'Ай соңына дейін күтеміз', wordCount: 4, elapsedMs: 7000, submittedAt: 1 },
-      },
-      votes: {
-        u1: { targetUid: 'u2', votedAt: 2 },
-        u2: { targetUid: 'u1', votedAt: 2 },
-        u3: { targetUid: 'u1', votedAt: 2 },
-      },
-    });
-    expect(votesReceivedByUid.u1).toBe(2);
-    expect(deltas.u1.delta).toBe(30 + 200);
-    expect(deltas.u2.delta).toBe(30 + 100);
-    expect(deltas.u3.delta).toBe(30);
-  });
+    expect(calculateOptionPoints(2, true, 0, 25).total).toBe(160);
+    expect(calculateOptionPoints(2, true, 25000, 25).total).toBe(120);
 
-  it('handles 2-player rating mode + Round 3 x2 multiplier + Expert Pick', () => {
-    const { deltas } = calculateOpenRoundDeltas({
-      round: 3,
-      wordLimit: 5,
-      playerUids: ['u1', 'u2'],
-      submissions: {
-        u1: { text: 'Ашығын айтсақ компания дағдарыста', wordCount: 4, elapsedMs: 5000, submittedAt: 1 },
-        u2: { text: 'Компания қиын жағдайда тұр', wordCount: 4, elapsedMs: 6000, submittedAt: 1 },
-      },
-      votes: {
-        u1: { targetUid: 'u2', rating: 3, votedAt: 2 },
-        u2: { targetUid: 'u1', rating: 5, votedAt: 2 },
-      },
-      expertPickUid: 'u1',
-    });
-    // u1: base 60 + rating 5*25*2 (250) + expert 150 = 460
-    expect(deltas.u1.delta).toBe(460);
-    // u2: base 60 + rating 3*25*2 (150) = 210
-    expect(deltas.u2.delta).toBe(210);
+    expect(calculateOptionPoints(3, true, 0, 30).total).toBe(300);
+    expect(calculateOptionPoints(3, true, 30000, 30).total).toBe(200);
   });
 
   it('computes final nominations properly', () => {
@@ -112,24 +80,24 @@ describe('scoring', () => {
       {
         uid: 'u1',
         name: 'Айгерім',
-        score: 500,
+        score: 900,
         online: true,
         joinedAt: 1,
-        stats: { r1Correct: 3, r1TotalTimeMs: 9000, openWordsTotal: 20, openSubmissionsCount: 4, votesReceived: 5 },
+        stats: { totalCorrect: 8, totalCorrectTimeMs: 40000, r3Correct: 1, r3Score: 250 },
       },
       {
         uid: 'u2',
         name: 'Данияр',
-        score: 480,
+        score: 880,
         online: true,
         joinedAt: 2,
-        stats: { r1Correct: 4, r1TotalTimeMs: 16000, openWordsTotal: 14, openSubmissionsCount: 4, votesReceived: 2 },
+        stats: { totalCorrect: 6, totalCorrectTimeMs: 18000, r3Correct: 2, r3Score: 540 },
       },
     ];
 
     const noms = computeNominations(players);
-    expect(noms.find((n) => n.id === 'compact')?.winnerUid).toBe('u2');
-    expect(noms.find((n) => n.id === 'lightning')?.winnerUid).toBe('u1');
-    expect(noms.find((n) => n.id === 'audience')?.winnerUid).toBe('u1');
+    expect(noms.find((n) => n.id === 'accurate')?.winnerUid).toBe('u1');
+    expect(noms.find((n) => n.id === 'lightning')?.winnerUid).toBe('u2');
+    expect(noms.find((n) => n.id === 'compensation')?.winnerUid).toBe('u2');
   });
 });

@@ -2,7 +2,6 @@ export type RoomStatus =
   | 'lobby'
   | 'round_intro'
   | 'question'
-  | 'voting'
   | 'reveal'
   | 'podium';
 
@@ -14,49 +13,35 @@ export type OptionCategory =
   | 'ideal'
   | 'no_compression'
   | 'over_compression'
-  | 'distorted';
+  | 'distorted'
+  | 'literal_calque'
+  | 'fact_missing';
 
-export interface Round1Option {
+export interface QuestionOption {
   text: string;
   category: OptionCategory;
   categoryLabel: string;
 }
 
-export interface Round1Question {
+export interface QuizQuestion {
   id: string;
-  round: 1;
+  round: RoundNumber;
   questionIndex: number;
   languagePair: LanguagePair;
   durationSec: number;
   sourceText: string;
-  options: Round1Option[];
+  options: QuestionOption[];
   correctIndex: number;
-  method: string;
-  explanation: string;
-}
-
-export interface OpenQuestion {
-  id: string;
-  round: 2 | 3;
-  questionIndex: number;
-  languagePair: LanguagePair;
-  durationSec: number;
-  wordLimit: number;
-  sourceText: string;
-  referenceAnswer: string;
   method: string;
   explanation: string;
   requiredFact?: string;
 }
 
-export type QuestionItem = Round1Question | OpenQuestion;
-
 export interface PlayerStats {
-  r1Correct: number;
-  r1TotalTimeMs: number;
-  openWordsTotal: number;
-  openSubmissionsCount: number;
-  votesReceived: number;
+  totalCorrect: number;
+  totalCorrectTimeMs: number;
+  r3Correct: number;
+  r3Score: number;
 }
 
 export interface PlayerRecord {
@@ -68,17 +53,9 @@ export interface PlayerRecord {
 }
 
 export interface SubmissionRecord {
-  optionIndex?: number;
-  text?: string;
-  wordCount?: number;
+  optionIndex: number;
   elapsedMs: number;
   submittedAt: number;
-}
-
-export interface VoteRecord {
-  targetUid: string;
-  rating?: number;
-  votedAt: number;
 }
 
 export interface RoundDeltaRecord {
@@ -97,14 +74,12 @@ export interface RoomData {
   createdAt: number;
   players?: Record<string, PlayerRecord>;
   submissions?: Record<string, Record<string, SubmissionRecord>>;
-  votes?: Record<string, Record<string, VoteRecord>>;
-  expertPicks?: Record<string, string>;
   scored?: Record<string, boolean>;
   lastRoundDeltas?: Record<string, Record<string, RoundDeltaRecord>>;
 }
 
 export interface NominationCard {
-  id: 'compact' | 'lightning' | 'audience';
+  id: 'accurate' | 'lightning' | 'compensation';
   title: string;
   subtitle: string;
   winnerUid: string | null;
