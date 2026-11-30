@@ -45,8 +45,8 @@ export function HomePage({
   ];
 
   return (
-    <div className="min-h-screen bg-white text-[#0d0d0d] flex flex-col">
-      <header className="h-14 border-b border-[#e6e6e6] bg-white">
+    <div className="min-h-[100dvh] bg-white text-[#0d0d0d] flex flex-col">
+      <header className="sticky top-0 z-20 h-14 border-b border-[#e6e6e6] bg-white">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#f4f4f4] border border-[#e6e6e6] flex items-center justify-center text-[#0d0d0d]">
@@ -67,15 +67,15 @@ export function HomePage({
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-10 space-y-10">
-        <section className="max-w-2xl mx-auto text-center space-y-3">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-8 sm:space-y-10">
+        <section className="max-w-2xl mx-auto text-center space-y-2.5 sm:space-y-3">
           <div className="inline-flex items-center gap-2 rounded-full bg-[#f4f4f4] px-3 py-1 text-xs font-semibold text-[#424242]">
             <span>Синхронды аударма практикумы · RU → KZ және EN → KZ</span>
           </div>
-          <h1 className="text-[2.25rem] leading-[2.5rem] font-semibold tracking-tight text-[#0d0d0d]">
+          <h1 className="text-2xl sm:text-[2.25rem] sm:leading-[2.5rem] font-semibold tracking-tight text-[#0d0d0d]">
             Мағынаны жоғалтпай, артық сөзді кес
           </h1>
-          <p className="text-base leading-[1.625rem] text-[#676767]">
+          <p className="text-sm sm:text-base leading-6 sm:leading-[1.625rem] text-[#676767]">
             Компрессия түрлері мен компенсацияны жаттықтыратын нақты уақыттағы
             ойын. 1 жүргізуші экраннан басқарады, ойыншылар код немесе QR арқылы кіреді.
           </p>
@@ -149,7 +149,7 @@ export function HomePage({
             <button
               type="submit"
               disabled={busy || roomCode.length !== 4 || playerName.trim().length < 2}
-              className="btn-primary w-full h-11 px-4 inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-primary w-full h-12 px-4 inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>{busy ? 'Қосылуда...' : 'Ойынға кіру'}</span>
               <ArrowRight size={16} />
@@ -182,7 +182,7 @@ export function HomePage({
                 type="button"
                 disabled={busy}
                 onClick={onCreateRoom}
-                className="btn-secondary w-full h-11 px-4 inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-secondary w-full h-12 px-4 inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <Monitor size={16} />
                 <span>{busy ? 'Бөлме жасалуда...' : 'Бөлме ашу (Host)'}</span>
@@ -229,7 +229,7 @@ export function HomePage({
         </section>
       </main>
 
-      <footer className="border-t border-[#e6e6e6] py-5 px-4 sm:px-6">
+      <footer className="border-t border-[#e6e6e6] py-5 px-4 sm:px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#676767]">
           <span>«5 секунд» · Синхронды аударма практикумы</span>
           <span>Firebase Realtime Database арқылы нақты уақытта синхрондалады</span>

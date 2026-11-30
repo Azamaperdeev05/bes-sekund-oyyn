@@ -204,6 +204,30 @@ export async function removePlayer(roomCode: string, targetUid: string): Promise
   await remove(ref(database, `rooms/${roomCode}/players/${targetUid}`));
 }
 
+export async function startRoundIntro(
+  roomCode: string,
+  flatIndex: number
+): Promise<void> {
+  const database = requireDb();
+  const question = QUESTIONS[flatIndex];
+  if (!question) {
+    await update(ref(database, `rooms/${roomCode}`), {
+      status: 'podium',
+      timerEndsAt: 0,
+    });
+    return;
+  }
+
+  await update(ref(database, `rooms/${roomCode}`), {
+    status: 'round_intro',
+    flatIndex,
+    round: question.round,
+    questionIndex: question.questionIndex,
+    timerDurationSec: question.durationSec,
+    timerEndsAt: 0,
+  });
+}
+
 export async function startQuestion(
   roomCode: string,
   flatIndex: number,
@@ -414,6 +438,14 @@ export async function advanceOrFinish(
     });
     return;
   }
+
+  const currentQuestion = QUESTIONS[room.flatIndex];
+  const nextQuestion = QUESTIONS[nextIndex];
+  if (currentQuestion && nextQuestion && nextQuestion.round !== currentQuestion.round) {
+    await startRoundIntro(roomCode, nextIndex);
+    return;
+  }
+
   await startQuestion(roomCode, nextIndex, serverNowMs);
 }
 

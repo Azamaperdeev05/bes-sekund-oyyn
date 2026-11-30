@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Award,
   Bolt,
+  BookOpen,
   Check,
   CheckCircle,
   Clock,
@@ -31,11 +31,14 @@ import {
   revealAndScore,
   setExpertPick,
   startQuestion,
+  startRoundIntro,
 } from '../services/roomService';
 import type { RoomData } from '../types/game';
+import { celebrateAwardCeremony } from '../utils/celebration';
 import { computeNominations, deterministicShuffle } from '../utils/scoring';
 import { studioSound } from '../utils/sound';
 import { countWords } from '../utils/wordCount';
+import { RulesOverlay } from './RulesOverlay';
 
 interface HostViewProps {
   roomCode: string;
@@ -58,6 +61,7 @@ export function HostView({
   const [muted, setMuted] = useState(() => studioSound.isMuted());
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [autoPaused, setAutoPaused] = useState(false);
   const [phaseCountdownSec, setPhaseCountdownSec] = useState<number | null>(null);
   const lastSoundPhaseRef = useRef<string>('');
@@ -147,7 +151,9 @@ export function HostView({
 
   useEffect(() => {
     setAutoPaused(false);
-    if (room.status === 'voting') {
+    if (room.status === 'round_intro') {
+      setPhaseCountdownSec(7);
+    } else if (room.status === 'voting') {
       setPhaseCountdownSec(20);
     } else if (room.status === 'reveal') {
       setPhaseCountdownSec(currentQuestion.round === 1 ? 6 : 8);
@@ -157,7 +163,13 @@ export function HostView({
   }, [room.status, qKey, currentQuestion.round]);
 
   useEffect(() => {
-    if (room.status !== 'voting' && room.status !== 'reveal') return;
+    if (
+      room.status !== 'round_intro' &&
+      room.status !== 'voting' &&
+      room.status !== 'reveal'
+    ) {
+      return;
+    }
     if (autoPaused) return;
     const interval = window.setInterval(() => {
       setPhaseCountdownSec((prev) => {
@@ -167,6 +179,19 @@ export function HostView({
     }, 1000);
     return () => window.clearInterval(interval);
   }, [room.status, qKey, autoPaused]);
+
+  useEffect(() => {
+    if (room.status !== 'round_intro' || autoPaused) return;
+    if (phaseCountdownSec !== 0) return;
+
+    const phaseKey = `round_intro:${qKey}`;
+    if (autoAdvanceKeyRef.current === phaseKey) return;
+    autoAdvanceKeyRef.current = phaseKey;
+    const latest = roomRef.current;
+    if (latest.status === 'round_intro') {
+      void runAction(() => startQuestion(roomCode, latest.flatIndex, getServerNow()));
+    }
+  }, [room.status, phaseCountdownSec, autoPaused, qKey, roomCode, getServerNow]);
 
   useEffect(() => {
     if (room.status !== 'question' || !room.timerEndsAt) return;
@@ -264,16 +289,7 @@ export function HostView({
     if (room.status === 'reveal') {
       studioSound.playReveal();
     } else if (room.status === 'podium') {
-      studioSound.playPodium();
-      try {
-        void confetti({
-          particleCount: 70,
-          spread: 70,
-          origin: { y: 0.6 },
-        });
-      } catch {
-        // Ignore confetti errors
-      }
+      celebrateAwardCeremony(1, true);
     }
   }, [room.status, qKey]);
 
@@ -309,8 +325,8 @@ export function HostView({
   const topThree = playersList.slice(0, 3);
 
   return (
-    <div className="min-h-screen bg-white text-[#0d0d0d] flex flex-col">
-      <header className="h-14 border-b border-[#e6e6e6] bg-white">
+    <div className="min-h-[100dvh] bg-white text-[#0d0d0d] flex flex-col">
+      <header className="sticky top-0 z-20 h-14 border-b border-[#e6e6e6] bg-white">
         <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#f4f4f4] border border-[#e6e6e6] flex items-center justify-center text-[#0d0d0d] shrink-0">
@@ -354,6 +370,15 @@ export function HostView({
 
             <button
               type="button"
+              onClick={() => setRulesOpen(true)}
+              className="btn-secondary h-9 px-3 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <BookOpen size={14} />
+              <span className="hidden sm:inline">Ереже</span>
+            </button>
+
+            <button
+              type="button"
               onClick={toggleMute}
               className="w-9 h-9 rounded-xl hover:bg-[#ececec] inline-flex items-center justify-center text-[#0d0d0d] transition-colors cursor-pointer"
               aria-label={muted ? 'Дыбысты қосу' : 'Дыбысты өшіру'}
@@ -373,7 +398,7 @@ export function HostView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
         {actionError && (
           <div className="mb-6 rounded-lg bg-[#fff0f0] border border-[#ffe1e0] px-4 py-3 text-sm text-[#ba2623]">
             {actionError}
@@ -478,7 +503,7 @@ export function HostView({
                   <button
                     type="button"
                     disabled={actionBusy || playersList.length === 0}
-                    onClick={() => runAction(() => startQuestion(roomCode, 0, getServerNow()))}
+                    onClick={() => runAction(() => startRoundIntro(roomCode, 0))}
                     className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Play size={15} />
@@ -502,6 +527,102 @@ export function HostView({
                     </div>
                   );
                 })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {room.status === 'round_intro' && (
+          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[#0d0d0d] text-white px-3 py-1 text-xs font-semibold">
+                  {currentQuestion.round}-раунд нұсқаулығы
+                </span>
+                <span className="rounded-full bg-[#f4f4f4] px-3 py-1 text-xs font-semibold text-[#424242]">
+                  {roundMeta.syllabus}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-xs">
+                <span className="rounded-full bg-white border border-[#d9d9d9] px-3 py-1 font-mono-code font-semibold text-[#0d0d0d]">
+                  {roundMeta.durationSec} сек
+                </span>
+                {roundMeta.wordLimit && (
+                  <span className="rounded-full bg-[#e8f3fe] px-3 py-1 font-semibold text-[#0c274a]">
+                    Макс. {roundMeta.wordLimit} сөз
+                  </span>
+                )}
+                {roundMeta.multiplier > 1 && (
+                  <span className="rounded-full bg-[#ab68ff]/15 px-3 py-1 font-semibold text-[#0d0d0d]">
+                    x{roundMeta.multiplier} ұпай
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <h2 className="text-2xl sm:text-3xl font-semibold text-[#0d0d0d]">
+                {roundMeta.title} — {roundMeta.subtitle}
+              </h2>
+              <p className="text-sm text-[#676767]">{roundMeta.mechanics}</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {roundMeta.howToPlay.map((step, idx) => (
+                <div key={idx} className="rounded-xl bg-[#f4f4f4] p-4 space-y-2">
+                  <span className="w-6 h-6 rounded-full bg-[#0d0d0d] text-white text-xs font-semibold inline-flex items-center justify-center">
+                    {idx + 1}
+                  </span>
+                  <p className="text-sm text-[#0d0d0d] leading-relaxed">{step}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl bg-[#e8f3fe] px-4 py-3 text-sm text-[#0c274a]">
+              <span className="font-semibold">Ұпай есептеу: </span>
+              {roundMeta.scoringRule}
+            </div>
+
+            <div className="space-y-3 pt-2 border-t border-[#e6e6e6]">
+              <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
+                <div
+                  className="h-full bg-[#0d0d0d] transition-all duration-500"
+                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 7) * 100)}%` }}
+                />
+              </div>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <span className="text-xs text-[#676767]">
+                  {autoPaused
+                    ? 'Нұсқаулық кідіртілді — түсіндіріп болған соң бастаңыз.'
+                    : `Бірінші сұрақ ${phaseCountdownSec ?? 0} секундта автоматты ашылады...`}
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setAutoPaused((p) => !p)}
+                    className="btn-secondary h-11 px-4 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {autoPaused ? <Play size={15} /> : <Pause size={15} />}
+                    <span>{autoPaused ? 'Жалғастыру' : 'Кідірту'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() =>
+                      runAction(() => startQuestion(roomCode, room.flatIndex, getServerNow()))
+                    }
+                    className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>
+                      Қазір бастау
+                      {!autoPaused && phaseCountdownSec !== null
+                        ? ` (${phaseCountdownSec} сек)`
+                        : ''}
+                    </span>
+                    <SkipNext size={16} />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -548,6 +669,14 @@ export function HostView({
                 }`}
                 style={{ width: `${Math.round(progress * 100)}%` }}
               />
+            </div>
+
+            <div className="rounded-xl bg-[#e8f3fe] px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-[#0c274a]">
+              <BookOpen size={16} className="shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">Ойын шарты: </span>
+                <span>{roundMeta.liveQuestionTipHost}</span>
+              </div>
             </div>
 
             <div className="rounded-xl bg-[#f4f4f4] p-6 sm:p-8 space-y-3">
@@ -644,6 +773,18 @@ export function HostView({
               <span className="rounded-full bg-[#f4f4f4] px-3.5 py-1.5 text-xs font-semibold text-[#0d0d0d]">
                 Дауыс берілді: {votesCastCount} / {expectedVotersCount}
               </span>
+            </div>
+
+            <div className="rounded-xl bg-[#e8f3fe] px-4 py-3 flex items-start gap-2.5 text-xs sm:text-sm text-[#0c274a]">
+              <BookOpen size={16} className="shrink-0 mt-0.5" />
+              <div>
+                <span className="font-semibold">Дауыс беру шарты: </span>
+                <span>
+                  {isTwoPlayerMode
+                    ? '2 ойыншы режимі: әркім қарсыласының аудармасын 1–5 шкаламен бағалайды (өз жауабына дауыс беру бұғатталған). Жүргізуші Сарапшы таңдауын қоса алады.'
+                    : 'Барлық жауап авторы жасырын көрсетіледі. Әр ойыншы мағынаны ең дәл әрі ықшам жеткізген бөтен нұсқаға 1 дауыс береді.'}
+                </span>
+              </div>
             </div>
 
             <div className="rounded-xl bg-[#f4f4f4] px-5 py-4 text-sm text-[#424242]">
@@ -994,15 +1135,36 @@ export function HostView({
                 }
                 const boxClass =
                   place === 1
-                    ? 'sm:py-8 bg-white border-2 border-[#0d0d0d]'
+                    ? 'sm:py-8 bg-white border-2 border-[#0d0d0d] award-shimmer'
                     : 'sm:py-5 bg-[#f4f4f4] border border-[#e6e6e6]';
+                const delayStyle =
+                  place === 1
+                    ? { animationDelay: '0.25s' }
+                    : place === 2
+                    ? { animationDelay: '0.1s' }
+                    : { animationDelay: '0.4s' };
                 return (
-                  <div key={player.uid} className={`rounded-xl p-5 space-y-1.5 ${boxClass}`}>
-                    <div className="text-xs font-semibold text-[#676767]">{place}-орын</div>
+                  <div
+                    key={player.uid}
+                    style={delayStyle}
+                    className={`rounded-xl p-5 space-y-2 animate-podium-rise ${boxClass}`}
+                  >
+                    {place === 1 && (
+                      <div className="w-10 h-10 mx-auto rounded-full bg-[#0d0d0d] text-white flex items-center justify-center animate-medal-float">
+                        <Crown size={18} />
+                      </div>
+                    )}
+                    <div className="text-xs font-semibold text-[#676767]">
+                      {place === 1
+                        ? '1-орын · Чемпион'
+                        : place === 2
+                        ? '2-орын · Күміс'
+                        : '3-орын · Қола'}
+                    </div>
                     <div className="text-lg font-semibold text-[#0d0d0d] truncate">
                       {player.name}
                     </div>
-                    <div className="font-mono-code text-2xl font-semibold text-[#0d0d0d]">
+                    <div className="font-mono-code text-2xl font-semibold text-[#10a37f]">
                       {player.score} ұпай
                     </div>
                   </div>
@@ -1011,8 +1173,12 @@ export function HostView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
-              {nominations.map((nom) => (
-                <div key={nom.id} className="rounded-xl bg-[#f4f4f4] p-5 space-y-1.5">
+              {nominations.map((nom, idx) => (
+                <div
+                  key={nom.id}
+                  style={{ animationDelay: `${0.15 * (idx + 1)}s` }}
+                  className="rounded-xl bg-[#f4f4f4] p-5 space-y-1.5 animate-award-pop award-shimmer"
+                >
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#424242]">
                     <Award size={15} />
                     <span>{nom.title}</span>
@@ -1041,7 +1207,15 @@ export function HostView({
               ))}
             </div>
 
-            <div>
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => celebrateAwardCeremony(1, true)}
+                className="btn-secondary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Award size={16} />
+                <span>Құттықтау эффектісін қайталау</span>
+              </button>
               <button
                 type="button"
                 disabled={actionBusy}
@@ -1055,6 +1229,7 @@ export function HostView({
           </div>
         )}
       </main>
+      <RulesOverlay open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </div>
   );
 }

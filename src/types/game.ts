@@ -1,4 +1,10 @@
-export type RoomStatus = 'lobby' | 'question' | 'voting' | 'reveal' | 'podium';
+export type RoomStatus =
+  | 'lobby'
+  | 'round_intro'
+  | 'question'
+  | 'voting'
+  | 'reveal'
+  | 'podium';
 
 export type RoundNumber = 1 | 2 | 3;
 

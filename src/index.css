@@ -28,17 +28,26 @@
     --color-border-medium: #d9d9d9;
   }
 
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     font-family: 'OpenAI Sans', 'Inter', system-ui, -apple-system, sans-serif;
     background-color: #ffffff;
     color: #0d0d0d;
-    min-height: 100vh;
+    min-height: 100dvh;
     font-weight: 400;
     line-height: 1.625rem;
+    overscroll-behavior-y: contain;
   }
 
   h1, h2, h3, h4, .font-display {
     font-family: 'OpenAI Sans', 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  button {
+    touch-action: manipulation;
   }
 
   .font-mono-code {
@@ -53,11 +62,15 @@
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.25rem;
-  transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
+  transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out, transform 0.1s ease-out;
 }
 
 .btn-primary:hover:not(:disabled) {
   background-color: #212121;
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .btn-primary:disabled {
@@ -74,11 +87,15 @@
   font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.25rem;
-  transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+  transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out, transform 0.1s ease-out;
 }
 
 .btn-secondary:hover:not(:disabled) {
   background-color: #f9f9f9;
+}
+
+.btn-secondary:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 .btn-secondary:disabled {
@@ -115,4 +132,85 @@
 .input-chatgpt:focus {
   outline: none;
   border-color: #3a83f7;
+}
+
+@keyframes awardPop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes podiumRise {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes medalFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.animate-award-pop {
+  animation: awardPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-podium-rise {
+  animation: podiumRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-medal-float {
+  animation: medalFloat 3s ease-in-out infinite;
+}
+
+.award-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.award-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.65),
+    transparent
+  );
+  pointer-events: none;
+  animation: shimmerSweep 2.6s ease-in-out 0.3s 2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-award-pop,
+  .animate-podium-rise,
+  .animate-medal-float,
+  .award-shimmer::after {
+    animation: none !important;
+  }
 }

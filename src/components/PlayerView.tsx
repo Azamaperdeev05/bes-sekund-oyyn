@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   Award,
   Bolt,
+  BookOpen,
   CheckCircle,
   Clock,
   Crown,
   Edit,
   Logout,
+  Refresh,
   Send,
   Star,
   Users,
@@ -21,9 +23,15 @@ import {
   updatePlayerName,
 } from '../services/roomService';
 import type { RoomData } from '../types/game';
+import {
+  celebrateAwardCeremony,
+  celebratePointsEarned,
+  triggerHaptic,
+} from '../utils/celebration';
 import { computeNominations, deterministicShuffle } from '../utils/scoring';
 import { studioSound } from '../utils/sound';
 import { countWords, getWordLimitStatus } from '../utils/wordCount';
+import { RulesOverlay } from './RulesOverlay';
 
 interface PlayerViewProps {
   roomCode: string;
@@ -54,8 +62,10 @@ export function PlayerView({
   const [nameInput, setNameInput] = useState(me?.name ?? '');
   const [editingName, setEditingName] = useState(isAutoNamed);
   const [nameSavedBanner, setNameSavedBanner] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lastCelebratedKeyRef = useRef<string>('');
 
   const currentQuestion = QUESTIONS[room.flatIndex] ?? QUESTIONS[0];
   const qKey = getQuestionKey(currentQuestion.round, currentQuestion.questionIndex);
@@ -88,6 +98,7 @@ export function PlayerView({
   const mySubmission = room.submissions?.[qKey]?.[uid];
   const myVote = room.votes?.[qKey]?.[uid];
   const myDelta = room.lastRoundDeltas?.[qKey]?.[uid];
+  const wasExpertPick = room.expertPicks?.[qKey] === uid;
 
   const { remainingSec, progress, isExpired } = useCountdown(
     room.timerEndsAt,
@@ -150,6 +161,7 @@ export function PlayerView({
       const elapsedMs = Math.max(0, getServerNow() - questionStartMs);
       await submitRound1Answer(roomCode, qKey, uid, optionIndex, elapsedMs);
       studioSound.playSubmit();
+      triggerHaptic(14);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Жауап жіберілмеді.');
     } finally {
@@ -168,6 +180,7 @@ export function PlayerView({
       const elapsedMs = Math.max(0, getServerNow() - questionStartMs);
       await submitOpenAnswer(roomCode, qKey, uid, draftText, wordCount, elapsedMs);
       studioSound.playSubmit();
+      triggerHaptic(14);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Жауап жіберілмеді.');
     } finally {
@@ -192,6 +205,19 @@ export function PlayerView({
   const nominations = useMemo(() => computeNominations(playersList), [playersList]);
   const myNominations = nominations.filter((n) => n.winnerUid === uid);
 
+  useEffect(() => {
+    const key = `${room.status}:${qKey}`;
+    if (lastCelebratedKeyRef.current === key) return;
+
+    if (room.status === 'reveal' && (myDelta?.delta ?? 0) > 0) {
+      lastCelebratedKeyRef.current = key;
+      celebratePointsEarned(wasExpertPick);
+    } else if (room.status === 'podium') {
+      lastCelebratedKeyRef.current = key;
+      celebrateAwardCeremony(myRank || 1, myNominations.length > 0);
+    }
+  }, [room.status, qKey, myDelta?.delta, wasExpertPick, myRank, myNominations.length]);
+
   const counterColorClass =
     wordStatus === 'exceeded'
       ? 'bg-[#fff0f0] text-[#ba2623] border-[#ff002a]'
@@ -201,9 +227,12 @@ export function PlayerView({
       ? 'bg-[#f4fbf8] text-[#10a37f] border-[#10a37f]'
       : 'bg-[#fcfcfc] text-[#676767] border-[#e6e6e6]';
 
+  const isCompactTopPhase =
+    room.status === 'question' || room.status === 'voting';
+
   return (
-    <div className="min-h-screen bg-white text-[#0d0d0d] flex flex-col">
-      <header className="h-14 border-b border-[#e6e6e6] bg-white">
+    <div className="min-h-[100dvh] bg-white text-[#0d0d0d] flex flex-col">
+      <header className="sticky top-0 z-20 h-14 border-b border-[#e6e6e6] bg-white">
         <div className="max-w-xl mx-auto h-full px-4 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-[#f4f4f4] border border-[#e6e6e6] flex items-center justify-center text-[#0d0d0d] shrink-0">
@@ -225,6 +254,15 @@ export function PlayerView({
             </span>
             <button
               type="button"
+              onClick={() => setRulesOpen(true)}
+              className="w-9 h-9 rounded-xl hover:bg-[#ececec] inline-flex items-center justify-center text-[#0d0d0d] transition-colors cursor-pointer"
+              aria-label="Ойын ережесі"
+              title="Ойын ережесі"
+            >
+              <BookOpen size={16} />
+            </button>
+            <button
+              type="button"
               onClick={onLeave}
               className="w-9 h-9 rounded-xl hover:bg-[#ececec] inline-flex items-center justify-center text-[#676767] hover:text-[#0d0d0d] transition-colors cursor-pointer"
               aria-label="Шығу"
@@ -235,7 +273,11 @@ export function PlayerView({
         </div>
       </header>
 
-      <main className="flex-1 max-w-xl w-full mx-auto px-4 py-6 flex flex-col justify-center">
+      <main
+        className={`flex-1 max-w-xl w-full mx-auto px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col ${
+          isCompactTopPhase ? 'justify-start' : 'justify-center'
+        }`}
+      >
         {error && (
           <div className="mb-4 rounded-lg bg-[#fff0f0] border border-[#ffe1e0] px-3.5 py-2.5 text-xs text-[#ba2623]">
             {error}
@@ -318,6 +360,58 @@ export function PlayerView({
           </div>
         )}
 
+        {room.status === 'round_intro' && (
+          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="rounded-full bg-[#0d0d0d] text-white px-3 py-1 text-xs font-semibold">
+                {currentQuestion.round}-раунд басталуда
+              </span>
+              <div className="flex items-center gap-1.5 text-xs">
+                <span className="rounded-full bg-white border border-[#d9d9d9] px-2.5 py-0.5 font-mono-code font-semibold text-[#0d0d0d]">
+                  {roundMeta.durationSec} сек
+                </span>
+                {roundMeta.wordLimit && (
+                  <span className="rounded-full bg-[#e8f3fe] px-2.5 py-0.5 font-semibold text-[#0c274a]">
+                    макс. {roundMeta.wordLimit} сөз
+                  </span>
+                )}
+                {roundMeta.multiplier > 1 && (
+                  <span className="rounded-full bg-[#ab68ff]/15 px-2.5 py-0.5 font-semibold text-[#0d0d0d]">
+                    x{roundMeta.multiplier}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <h2 className="text-xl font-semibold text-[#0d0d0d]">
+                {roundMeta.title}
+              </h2>
+              <p className="text-xs text-[#676767]">{roundMeta.syllabus}</p>
+            </div>
+
+            <div className="space-y-2.5">
+              {roundMeta.howToPlay.map((step, idx) => (
+                <div key={idx} className="rounded-xl bg-[#f4f4f4] p-3.5 flex items-start gap-2.5">
+                  <span className="w-5 h-5 rounded-full bg-[#0d0d0d] text-white text-[11px] font-semibold flex items-center justify-center shrink-0 mt-0.5">
+                    {idx + 1}
+                  </span>
+                  <p className="text-xs text-[#0d0d0d] leading-relaxed">{step}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="rounded-xl bg-[#e8f3fe] p-3.5 text-xs text-[#0c274a]">
+              <span className="font-semibold">Ұпай: </span>
+              {roundMeta.scoringRule}
+            </div>
+
+            <p className="text-center text-xs font-medium text-[#676767]">
+              Жақын секундта тапсырма ашылады — дайын болыңыз.
+            </p>
+          </div>
+        )}
+
         {room.status === 'question' && (
           <div className="space-y-4">
             <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-5 space-y-4">
@@ -344,6 +438,14 @@ export function PlayerView({
                   }`}
                   style={{ width: `${Math.round(progress * 100)}%` }}
                 />
+              </div>
+
+              <div className="rounded-xl bg-[#e8f3fe] px-3.5 py-2.5 flex items-start gap-2 text-xs text-[#0c274a]">
+                <BookOpen size={14} className="shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-semibold">Шарт: </span>
+                  <span>{roundMeta.liveQuestionTipPlayer}</span>
+                </div>
               </div>
 
               <div className="rounded-xl bg-[#f4f4f4] p-4 space-y-2">
@@ -386,7 +488,7 @@ export function PlayerView({
                     type="button"
                     disabled={busy}
                     onClick={() => handleRound1Pick(idx)}
-                    className="w-full text-left rounded-lg bg-[#fcfcfc] hover:bg-[#f4f4f4] border border-[#d9d9d9] p-4 flex items-start gap-3 transition-colors cursor-pointer"
+                    className="w-full min-h-[56px] text-left rounded-lg bg-[#fcfcfc] hover:bg-[#f4f4f4] active:scale-[0.985] border border-[#d9d9d9] p-4 flex items-start gap-3 transition-all cursor-pointer"
                   >
                     <span className="w-7 h-7 rounded-full bg-[#0d0d0d] text-white text-xs font-semibold flex items-center justify-center shrink-0">
                       {OPTION_LETTERS[idx]}
@@ -429,7 +531,7 @@ export function PlayerView({
                   disabled={
                     busy || wordCount === 0 || wordCount > currentQuestion.wordLimit
                   }
-                  className={`w-full h-11 px-5 inline-flex items-center justify-center gap-2 cursor-pointer ${
+                  className={`w-full h-12 px-5 inline-flex items-center justify-center gap-2 cursor-pointer ${
                     wordStatus === 'exceeded' ? 'btn-danger' : 'btn-primary'
                   }`}
                 >
@@ -449,7 +551,7 @@ export function PlayerView({
 
         {room.status === 'voting' && currentQuestion.round !== 1 && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-5 space-y-1">
+            <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-5 space-y-2">
               <span className="text-xs font-semibold text-[#676767]">
                 {isTwoPlayerMode ? '2 ойыншы режимі · Бағалау' : 'Анонимді дауыс беру'}
               </span>
@@ -458,6 +560,11 @@ export function PlayerView({
                   ? 'Қарсыласыңыздың аудармасын 1–5 шкаламен бағалаңыз'
                   : 'Ең дәл әрі ықшам нұсқаға дауыс беріңіз'}
               </h2>
+              <p className="text-xs text-[#0c274a] bg-[#e8f3fe] rounded-xl px-3 py-2">
+                {isTwoPlayerMode
+                  ? 'Өз жауабыңыз бұғатталған. Қарсыластың нұсқасын 1-ден 5-ке дейін бағалаңыз — нәтиже автоматты ашылады.'
+                  : 'Авторлар жасырын. Өз жауабыңыздан басқа ең сапалы аудармаға дауыс беріңіз.'}
+              </p>
             </div>
 
             {myVote ? (
@@ -500,8 +607,11 @@ export function PlayerView({
                                 <button
                                   key={star}
                                   type="button"
-                                  onClick={() => setSelectedRating(star)}
-                                  className={`flex-1 h-9 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
+                                  onClick={() => {
+                                    triggerHaptic(10);
+                                    setSelectedRating(star);
+                                  }}
+                                  className={`flex-1 h-11 rounded-full border text-xs font-semibold inline-flex items-center justify-center gap-1 transition-colors cursor-pointer ${
                                     selectedRating >= star
                                       ? 'bg-[#e8f3fe] border-[#3a83f7] text-[#0c274a]'
                                       : 'bg-white border-[#d9d9d9] text-[#676767]'
@@ -519,7 +629,7 @@ export function PlayerView({
                               type="button"
                               disabled={busy}
                               onClick={() => handleCastVote(sub.uid, selectedRating)}
-                              className="btn-primary w-full h-10 px-4 cursor-pointer"
+                              className="btn-primary w-full h-12 px-4 cursor-pointer"
                             >
                               {selectedRating} балл беру
                             </button>
@@ -529,7 +639,7 @@ export function PlayerView({
                             type="button"
                             disabled={busy}
                             onClick={() => handleCastVote(sub.uid)}
-                            className="btn-primary w-full h-10 px-4 cursor-pointer"
+                            className="btn-primary w-full h-12 px-4 cursor-pointer"
                           >
                             Осы нұсқаға дауыс беру
                           </button>
@@ -544,9 +654,22 @@ export function PlayerView({
 
         {room.status === 'reveal' && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 text-center space-y-2">
-              <div className="text-xs font-semibold text-[#676767]">
-                Осы сұрақ бойынша нәтиже
+            <div
+              className={`rounded-lg bg-[#fcfcfc] border p-6 text-center space-y-2 ${
+                (myDelta?.delta ?? 0) > 0
+                  ? 'border-[#10a37f] animate-award-pop'
+                  : 'border-[#e6e6e6]'
+              }`}
+            >
+              <div className="flex items-center justify-center gap-2">
+                <span className="text-xs font-semibold text-[#676767]">
+                  Осы сұрақ бойынша нәтиже
+                </span>
+                {wasExpertPick && (
+                  <span className="rounded-full bg-[#0d0d0d] text-white px-2.5 py-0.5 text-[11px] font-semibold">
+                    Сарапшы таңдауы
+                  </span>
+                )}
               </div>
               <div
                 className={`text-3xl font-semibold ${
@@ -574,50 +697,90 @@ export function PlayerView({
               </p>
               <p className="text-sm text-[#424242]">{currentQuestion.explanation}</p>
             </div>
+
+            <p className="text-center text-xs text-[#676767]">
+              Келесі кезең экранда автоматты түрде ашылады.
+            </p>
           </div>
         )}
 
         {room.status === 'podium' && (
-          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 text-center space-y-6">
-            <div className="w-12 h-12 mx-auto rounded-full bg-[#f4f4f4] border border-[#e6e6e6] flex items-center justify-center text-[#0d0d0d]">
-              <Crown size={22} />
-            </div>
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-[#676767]">Ойын аяқталды</span>
-              <h2 className="text-2xl font-semibold text-[#0d0d0d]">
-                Сіз {myRank || 1}-орын алдыңыз
-              </h2>
-              <p className="font-mono-code text-xl font-semibold text-[#0d0d0d]">
-                {me?.score ?? 0} ұпай
-              </p>
-            </div>
-
-            {myNominations.length > 0 && (
-              <div className="space-y-2 text-left">
-                <div className="text-xs font-semibold text-[#676767] text-center">
-                  Сіздің номинацияларыңыз
-                </div>
-                {myNominations.map((nom) => (
-                  <div
-                    key={nom.id}
-                    className="rounded-xl bg-[#e8f3fe] border border-[#3a83f7] p-3.5 flex items-center gap-3"
-                  >
-                    <Award size={18} className="text-[#0c274a] shrink-0" />
-                    <div>
-                      <div className="text-sm font-semibold text-[#0c274a]">{nom.title}</div>
-                      <div className="text-xs text-[#2964aa]">{nom.metricLabel}</div>
-                    </div>
-                  </div>
-                ))}
+          <div className="space-y-4">
+            <div
+              className={`rounded-lg bg-[#fcfcfc] p-6 text-center space-y-5 animate-award-pop ${
+                (myRank || 1) === 1
+                  ? 'border-2 border-[#0d0d0d] award-shimmer'
+                  : (myRank || 1) <= 3
+                  ? 'border border-[#0d0d0d] award-shimmer'
+                  : 'border border-[#e6e6e6]'
+              }`}
+            >
+              <div
+                className={`w-14 h-14 mx-auto rounded-full flex items-center justify-center animate-medal-float ${
+                  (myRank || 1) === 1
+                    ? 'bg-[#0d0d0d] text-white'
+                    : 'bg-[#f4f4f4] border border-[#e6e6e6] text-[#0d0d0d]'
+                }`}
+              >
+                {(myRank || 1) <= 3 ? <Crown size={26} /> : <Award size={26} />}
               </div>
-            )}
 
-            <div className="space-y-2 text-left">
+              <div className="space-y-1.5">
+                <span className="inline-flex items-center rounded-full bg-[#f4f4f4] px-3 py-1 text-xs font-semibold text-[#0d0d0d]">
+                  {(myRank || 1) === 1
+                    ? '1-орын · Ойын чемпионы'
+                    : (myRank || 1) === 2
+                    ? '2-орын · Күміс жүлдегер'
+                    : (myRank || 1) === 3
+                    ? '3-орын · Қола жүлдегер'
+                    : `${myRank || 1}-орын · Белсенді қатысушы`}
+                </span>
+                <h2 className="text-2xl font-semibold text-[#0d0d0d] pt-1">
+                  {me?.name ?? 'Ойыншы'}
+                </h2>
+                <p className="font-mono-code text-2xl font-semibold text-[#10a37f]">
+                  {me?.score ?? 0} ұпай
+                </p>
+              </div>
+
+              {myNominations.length > 0 && (
+                <div className="space-y-2 text-left">
+                  <div className="text-xs font-semibold text-[#676767] text-center">
+                    Номинация марапаты
+                  </div>
+                  {myNominations.map((nom) => (
+                    <div
+                      key={nom.id}
+                      className="rounded-xl bg-[#e8f3fe] border border-[#3a83f7] p-3.5 flex items-center gap-3 award-shimmer"
+                    >
+                      <Award size={20} className="text-[#0c274a] shrink-0" />
+                      <div>
+                        <div className="text-sm font-semibold text-[#0c274a]">{nom.title}</div>
+                        <div className="text-xs text-[#2964aa]">{nom.metricLabel}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() =>
+                  celebrateAwardCeremony(myRank || 1, myNominations.length > 0)
+                }
+                className="btn-secondary w-full h-11 px-4 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Refresh size={15} />
+                <span>Марапат әсерін қайталау</span>
+              </button>
+            </div>
+
+            <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-5 space-y-2 text-left">
               <div className="text-xs font-semibold text-[#676767]">Қорытынды кесте</div>
               {playersList.slice(0, 5).map((p, idx) => (
                 <div
                   key={p.uid}
-                  className={`flex items-center justify-between rounded-xl px-3.5 py-2 text-sm ${
+                  className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm ${
                     p.uid === uid
                       ? 'bg-white border-2 border-[#0d0d0d] font-semibold'
                       : 'bg-[#f4f4f4] text-[#424242]'
@@ -635,6 +798,7 @@ export function PlayerView({
           </div>
         )}
       </main>
+      <RulesOverlay open={rulesOpen} onClose={() => setRulesOpen(false)} />
     </div>
   );
 }
