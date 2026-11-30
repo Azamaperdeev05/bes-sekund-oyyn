@@ -2,38 +2,117 @@
 
 @layer base {
   :root {
-    color-scheme: dark;
+    color-scheme: light;
+    --color-primary: #0d0d0d;
+    --color-on-primary: #ffffff;
+    --color-primary-hover: #212121;
+    --color-secondary: #10a37f;
+    --color-tertiary: #3a83f7;
+    --color-tertiary-container: #e8f3fe;
+    --color-on-tertiary-container: #0c274a;
+    --color-surface: #fcfcfc;
+    --color-surface-secondary: #f9f9f9;
+    --color-surface-tertiary: #ececec;
+    --color-surface-message: #f4f4f4;
+    --color-on-surface: #0d0d0d;
+    --color-on-surface-secondary: #676767;
+    --color-on-surface-tertiary: #9b9b9b;
+    --color-background: #ffffff;
+    --color-error: #ff002a;
+    --color-error-container: #ffe1e0;
+    --color-on-error-container: #ba2623;
+    --color-error-soft: #fff0f0;
+    --color-success: #48a04c;
+    --color-brand-purple: #ab68ff;
+    --color-border-light: #e6e6e6;
+    --color-border-medium: #d9d9d9;
   }
 
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
-    background-color: #0b1120;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -15%, rgba(56, 189, 248, 0.14), transparent),
-      radial-gradient(ellipse 60% 45% at 85% 15%, rgba(129, 140, 248, 0.1), transparent);
-    background-attachment: fixed;
-    color: #f8fafc;
+    font-family: 'OpenAI Sans', 'Inter', system-ui, -apple-system, sans-serif;
+    background-color: #ffffff;
+    color: #0d0d0d;
     min-height: 100vh;
+    font-weight: 400;
+    line-height: 1.625rem;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: 'Montserrat', 'Inter', system-ui, sans-serif;
+  h1, h2, h3, h4, .font-display {
+    font-family: 'OpenAI Sans', 'Inter', system-ui, -apple-system, sans-serif;
   }
 
   .font-mono-code {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-family: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   }
 }
 
-@keyframes pulse-urgent {
-  0%, 100% {
-    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 10px rgba(244, 63, 94, 0);
-  }
+.btn-primary {
+  background-color: #0d0d0d;
+  color: #ffffff;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  transition: background-color 0.15s ease-in-out, color 0.15s ease-in-out;
 }
 
-.animate-urgent {
-  animation: pulse-urgent 1.2s infinite;
+.btn-primary:hover:not(:disabled) {
+  background-color: #212121;
+}
+
+.btn-primary:disabled {
+  background-color: #ececec;
+  color: #9b9b9b;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background-color: #ffffff;
+  color: #0d0d0d;
+  border: 1px solid #d9d9d9;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: #f9f9f9;
+}
+
+.btn-secondary:disabled {
+  color: #9b9b9b;
+  cursor: not-allowed;
+}
+
+.btn-danger {
+  background-color: #ff002a;
+  color: #ffffff;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  transition: background-color 0.15s ease-in-out;
+}
+
+.input-chatgpt {
+  background-color: #ffffff;
+  color: #0d0d0d;
+  border: 1px solid #9b9b9b;
+  border-radius: 0px;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.625rem;
+  padding: 0.5rem 0.75rem;
+  transition: border-color 0.15s ease-in-out;
+}
+
+.input-chatgpt::placeholder {
+  color: #9b9b9b;
+}
+
+.input-chatgpt:focus {
+  outline: none;
+  border-color: #3a83f7;
 }

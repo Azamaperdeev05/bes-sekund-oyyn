@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertTriangle, Loader } from 'reicon-react';
 import { HostView } from './components/HostView';
 import { PlayerView } from './components/PlayerView';
 import { useAuth } from './hooks/useAuth';
 import { useServerClock } from './hooks/useServerClock';
 import { isFirebaseConfigured } from './lib/firebase';
 import { HomePage } from './pages/HomePage';
-import { createRoom, joinRoom, subscribeRoom } from './services/roomService';
+import { createRoom, joinRoom, joinRoomAuto, subscribeRoom } from './services/roomService';
 import type { RoomData } from './types/game';
 import { normalizeRoomCode } from './utils/roomCode';
 
@@ -16,9 +16,11 @@ interface StoredSession {
   roomCode: string;
   role: SessionRole;
   name?: string;
+  isAutoNamed?: boolean;
 }
 
 const SESSION_KEY = 'bes_sekund_session_v1';
+const PLAYER_NAME_KEY = 'bes_sekund_player_name_v1';
 
 function readStoredSession(): StoredSession | null {
   try {
@@ -34,20 +36,97 @@ function readStoredSession(): StoredSession | null {
   }
 }
 
+function readSavedPlayerName(): string {
+  try {
+    return localStorage.getItem(PLAYER_NAME_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function savePlayerName(name: string): void {
+  try {
+    localStorage.setItem(PLAYER_NAME_KEY, name.trim());
+  } catch {
+    // Ignore storage restriction
+  }
+}
+
+function clearRoomQueryParam(): void {
+  if (typeof window === 'undefined') return;
+  if (window.location.search.includes('room=')) {
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+}
+
 export function App() {
   const { uid, loading: authLoading, error: authError } = useAuth();
   const { offsetMs, getServerNow } = useServerClock();
 
-  const urlRoom =
+  const initialUrlRoom =
     typeof window !== 'undefined'
       ? normalizeRoomCode(new URLSearchParams(window.location.search).get('room') ?? '')
       : '';
 
-  const [session, setSession] = useState<StoredSession | null>(() => readStoredSession());
+  const [session, setSession] = useState<StoredSession | null>(() => {
+    const stored = readStoredSession();
+    if (initialUrlRoom.length === 4) {
+      if (stored && stored.roomCode === initialUrlRoom) {
+        return stored;
+      }
+      return null;
+    }
+    return stored;
+  });
+
   const [room, setRoom] = useState<RoomData | null>(null);
   const [roomLoading, setRoomLoading] = useState(false);
+  const [autoJoining, setAutoJoining] = useState(
+    () => initialUrlRoom.length === 4 && (!readStoredSession() || readStoredSession()?.roomCode !== initialUrlRoom)
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const autoJoinAttemptedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!uid || initialUrlRoom.length !== 4) {
+      setAutoJoining(false);
+      return;
+    }
+
+    const stored = readStoredSession();
+    if (stored && stored.roomCode === initialUrlRoom) {
+      setAutoJoining(false);
+      return;
+    }
+
+    if (autoJoinAttemptedRef.current === initialUrlRoom) {
+      return;
+    }
+    autoJoinAttemptedRef.current = initialUrlRoom;
+    setAutoJoining(true);
+    setError(null);
+
+    const savedName = readSavedPlayerName();
+    joinRoomAuto(initialUrlRoom, uid, savedName)
+      .then((res) => {
+        const next: StoredSession = {
+          roomCode: res.code,
+          role: 'player',
+          name: res.name,
+          isAutoNamed: res.isAutoNamed,
+        };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+        setSession(next);
+      })
+      .catch((err: unknown) => {
+        clearRoomQueryParam();
+        setError(err instanceof Error ? err.message : 'Бөлмеге кіру сәтсіз аяқталды.');
+      })
+      .finally(() => {
+        setAutoJoining(false);
+      });
+  }, [uid, initialUrlRoom]);
 
   useEffect(() => {
     if (!session?.roomCode || !uid) {
@@ -62,6 +141,7 @@ export function App() {
         setRoomLoading(false);
         if (!data) {
           sessionStorage.removeItem(SESSION_KEY);
+          clearRoomQueryParam();
           setSession(null);
           setRoom(null);
           setError('Бөлме табылмады немесе жабылған.');
@@ -100,7 +180,14 @@ export function App() {
     setBusy(true);
     try {
       const cleanCode = await joinRoom(code, uid, name);
-      const next: StoredSession = { roomCode: cleanCode, role: 'player', name: name.trim() };
+      const cleanName = name.trim();
+      savePlayerName(cleanName);
+      const next: StoredSession = {
+        roomCode: cleanCode,
+        role: 'player',
+        name: cleanName,
+        isAutoNamed: false,
+      };
       sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
       setSession(next);
     } catch (err: unknown) {
@@ -110,8 +197,19 @@ export function App() {
     }
   };
 
+  const handlePlayerRenamed = (newName: string) => {
+    savePlayerName(newName);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const next: StoredSession = { ...prev, name: newName, isAutoNamed: false };
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
   const handleLeave = () => {
     sessionStorage.removeItem(SESSION_KEY);
+    clearRoomQueryParam();
     setSession(null);
     setRoom(null);
     setError(null);
@@ -119,13 +217,13 @@ export function App() {
 
   if (!isFirebaseConfigured) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl bg-[#162032] border border-amber-500/40 p-6 space-y-3 text-center">
-          <AlertTriangle className="w-10 h-10 text-amber-400 mx-auto" />
-          <h1 className="font-display font-bold text-xl text-white">
+      <div className="min-h-screen bg-white flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-3 text-center">
+          <AlertTriangle size={32} className="text-[#ff002a] mx-auto" />
+          <h1 className="text-lg font-semibold text-[#0d0d0d]">
             Firebase баптаулары табылмады
           </h1>
-          <p className="text-sm text-slate-300">
+          <p className="text-sm text-[#676767]">
             Жобаны іске қосу үшін <code className="font-mono-code">.env.local</code>{' '}
             файлына <code className="font-mono-code">VITE_FIREBASE_*</code> айнымалыларын
             енгізіңіз.
@@ -135,12 +233,16 @@ export function App() {
     );
   }
 
-  if (authLoading || (session && roomLoading && !room)) {
+  if (authLoading || autoJoining || (session && roomLoading && !room)) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3 text-slate-300">
-          <Loader2 className="w-8 h-8 animate-spin text-sky-400" />
-          <span className="text-sm font-medium">Firebase жүйесіне қосылуда...</span>
+      <div className="min-h-screen bg-white flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-[#676767]">
+          <Loader size={28} className="animate-spin text-[#0d0d0d]" />
+          <span className="text-sm font-medium">
+            {autoJoining && initialUrlRoom
+              ? `${initialUrlRoom} бөлмесіне қосылуда...`
+              : 'Firebase жүйесіне қосылуда...'}
+          </span>
         </div>
       </div>
     );
@@ -148,11 +250,11 @@ export function App() {
 
   if (authError && !uid) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6">
-        <div className="max-w-md w-full rounded-3xl bg-[#162032] border border-rose-500/40 p-6 space-y-3 text-center">
-          <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
-          <h1 className="font-display font-bold text-xl text-white">Қосылу қатесі</h1>
-          <p className="text-sm text-rose-200">{authError}</p>
+      <div className="min-h-screen bg-white flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-3 text-center">
+          <AlertTriangle size={32} className="text-[#ff002a] mx-auto" />
+          <h1 className="text-lg font-semibold text-[#0d0d0d]">Қосылу қатесі</h1>
+          <p className="text-sm text-[#ba2623]">{authError}</p>
         </div>
       </div>
     );
@@ -179,6 +281,8 @@ export function App() {
         room={room}
         offsetMs={offsetMs}
         getServerNow={getServerNow}
+        isAutoNamed={Boolean(session.isAutoNamed)}
+        onRenamed={handlePlayerRenamed}
         onLeave={handleLeave}
       />
     );
@@ -186,8 +290,8 @@ export function App() {
 
   return (
     <HomePage
-      initialRoomCode={urlRoom}
-      initialName=""
+      initialRoomCode={initialUrlRoom}
+      initialName={readSavedPlayerName()}
       busy={busy}
       error={error}
       onJoinRoom={handleJoinRoom}

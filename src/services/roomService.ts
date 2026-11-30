@@ -49,6 +49,41 @@ export async function createRoom(hostUid: string): Promise<string> {
   throw new Error('Бос бөлме коды табылмады. Қайта байқап көріңіз.');
 }
 
+async function writePlayerJoin(
+  code: string,
+  uid: string,
+  resolvedName: string,
+  isReturning: boolean
+): Promise<void> {
+  const database = requireDb();
+  const playerRef = ref(database, `rooms/${code}/players/${uid}`);
+  const onlineRef = ref(database, `rooms/${code}/players/${uid}/online`);
+
+  if (isReturning) {
+    await update(playerRef, {
+      name: resolvedName,
+      online: true,
+    });
+  } else {
+    const record: PlayerRecord = {
+      name: resolvedName,
+      score: 0,
+      online: true,
+      joinedAt: Date.now(),
+      stats: {
+        r1Correct: 0,
+        r1TotalTimeMs: 0,
+        openWordsTotal: 0,
+        openSubmissionsCount: 0,
+        votesReceived: 0,
+      },
+    };
+    await set(playerRef, record);
+  }
+
+  await onDisconnect(onlineRef).set(false);
+}
+
 export async function joinRoom(
   rawCode: string,
   uid: string,
@@ -65,8 +100,7 @@ export async function joinRoom(
     throw new Error('Есіміңіз кемінде 2 әріптен тұруы тиіс.');
   }
 
-  const roomRef = ref(database, `rooms/${code}`);
-  const snap = await get(roomRef);
+  const snap = await get(ref(database, `rooms/${code}`));
   if (!snap.exists()) {
     throw new Error(`${code} бөлмесі табылмады. Кодты тексеріңіз.`);
   }
@@ -79,33 +113,65 @@ export async function joinRoom(
     throw new Error('Бөлмеде орын толы (максимум 10 ойыншы).');
   }
 
-  const playerRef = ref(database, `rooms/${code}/players/${uid}`);
-  const onlineRef = ref(database, `rooms/${code}/players/${uid}/online`);
+  await writePlayerJoin(code, uid, cleanName, isReturning);
+  return code;
+}
 
-  if (isReturning) {
-    await update(playerRef, {
-      name: cleanName,
-      online: true,
-    });
-  } else {
-    const record: PlayerRecord = {
-      name: cleanName,
-      score: 0,
-      online: true,
-      joinedAt: Date.now(),
-      stats: {
-        r1Correct: 0,
-        r1TotalTimeMs: 0,
-        openWordsTotal: 0,
-        openSubmissionsCount: 0,
-        votesReceived: 0,
-      },
-    };
-    await set(playerRef, record);
+export async function joinRoomAuto(
+  rawCode: string,
+  uid: string,
+  savedName?: string
+): Promise<{ code: string; name: string; isAutoNamed: boolean }> {
+  const database = requireDb();
+  const code = normalizeRoomCode(rawCode);
+
+  if (code.length !== 4) {
+    throw new Error('Бөлме коды 4 таңбадан тұруы тиіс.');
   }
 
-  await onDisconnect(onlineRef).set(false);
-  return code;
+  const snap = await get(ref(database, `rooms/${code}`));
+  if (!snap.exists()) {
+    throw new Error(`${code} бөлмесі табылмады немесе жабылған.`);
+  }
+
+  const room = snap.val() as RoomData;
+  const players = room.players ?? {};
+  const existing = players[uid];
+  const isReturning = Boolean(existing);
+
+  if (!isReturning && Object.keys(players).length >= MAX_PLAYERS) {
+    throw new Error('Бөлмеде орын толы (максимум 10 ойыншы).');
+  }
+
+  const cleanSaved = savedName?.trim().slice(0, 24) ?? '';
+  let resolvedName: string;
+  let isAutoNamed = false;
+
+  if (isReturning && existing?.name) {
+    resolvedName = existing.name;
+  } else if (cleanSaved.length >= 2) {
+    resolvedName = cleanSaved;
+  } else {
+    resolvedName = `Ойыншы ${Object.keys(players).length + 1}`;
+    isAutoNamed = true;
+  }
+
+  await writePlayerJoin(code, uid, resolvedName, isReturning);
+  return { code, name: resolvedName, isAutoNamed };
+}
+
+export async function updatePlayerName(
+  roomCode: string,
+  uid: string,
+  rawName: string
+): Promise<string> {
+  const database = requireDb();
+  const cleanName = rawName.trim().slice(0, 24);
+  if (cleanName.length < 2) {
+    throw new Error('Есім кемінде 2 әріптен тұруы тиіс.');
+  }
+  await set(ref(database, `rooms/${roomCode}/players/${uid}/name`), cleanName);
+  return cleanName;
 }
 
 export async function reconnectPresence(roomCode: string, uid: string): Promise<void> {

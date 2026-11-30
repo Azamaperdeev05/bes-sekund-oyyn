@@ -3,23 +3,23 @@ import confetti from 'canvas-confetti';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Award,
+  Bolt,
   Check,
-  CheckCircle2,
+  CheckCircle,
   Clock,
   Copy,
   Crown,
-  LogOut,
+  Logout,
   Play,
-  RotateCcw,
-  SkipForward,
-  Sparkles,
+  Qr,
+  Refresh,
+  SkipNext,
   Star,
-  Trash2,
+  Trash,
   Users,
-  Volume2,
-  VolumeX,
-  Zap,
-} from 'lucide-react';
+  VolumeCross,
+  VolumeHigh,
+} from 'reicon-react';
 import { QUESTIONS, ROUND_META, getQuestionKey } from '../data/questions';
 import { useCountdown } from '../hooks/useServerClock';
 import {
@@ -121,7 +121,12 @@ export function HostView({
   const votesCastCount = Object.keys(votesMap).length;
 
   useEffect(() => {
-    if (room.status === 'question' && remainingSec > 0 && remainingSec <= 5 && remainingSec !== lastTickSecRef.current) {
+    if (
+      room.status === 'question' &&
+      remainingSec > 0 &&
+      remainingSec <= 5 &&
+      remainingSec !== lastTickSecRef.current
+    ) {
       lastTickSecRef.current = remainingSec;
       studioSound.playTick(remainingSec <= 3);
     }
@@ -141,12 +146,12 @@ export function HostView({
       studioSound.playPodium();
       try {
         void confetti({
-          particleCount: 90,
-          spread: 75,
+          particleCount: 70,
+          spread: 70,
           origin: { y: 0.6 },
         });
       } catch {
-        // Ignore confetti errors in headless browsers
+        // Ignore confetti errors
       }
     }
   }, [room.status, qKey]);
@@ -180,135 +185,139 @@ export function HostView({
   };
 
   const nominations = useMemo(() => computeNominations(playersList), [playersList]);
-
   const topThree = playersList.slice(0, 3);
 
   return (
-    <div className="min-h-screen flex flex-col px-4 py-4 sm:px-6 lg:px-8 max-w-6xl mx-auto">
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
-            <Zap className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-display font-extrabold text-lg text-white">5 СЕКУНД</span>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                ЖҮРГІЗУШІ
-              </span>
+    <div className="min-h-screen bg-white text-[#0d0d0d] flex flex-col">
+      <header className="h-14 border-b border-[#e6e6e6] bg-white">
+        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-[#f4f4f4] border border-[#e6e6e6] flex items-center justify-center text-[#0d0d0d] shrink-0">
+              <Bolt size={17} />
             </div>
-            <p className="text-xs text-slate-400">
-              {room.status === 'lobby'
-                ? 'Ойыншыларды күту залы'
-                : room.status === 'podium'
-                ? 'Финалдық қорытынды'
-                : `${currentQuestion.round}-раунд · ${room.flatIndex + 1} / ${QUESTIONS.length} сұрақ`}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={handleCopyInvite}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#162032] border border-slate-700 hover:border-sky-400/50 transition cursor-pointer"
-            title="Сілтемені көшіру"
-          >
-            <span className="text-xs text-slate-400">Код:</span>
-            <span className="font-mono-code font-bold text-base tracking-widest text-sky-400">
-              {roomCode}
+            <span className="text-base font-semibold text-[#0d0d0d] shrink-0">5 секунд</span>
+            <span className="rounded-full bg-[#f4f4f4] px-2.5 py-0.5 text-xs font-semibold text-[#424242] shrink-0">
+              Жүргізуші
             </span>
-            {copied ? (
-              <Check className="w-4 h-4 text-emerald-400" />
-            ) : (
-              <Copy className="w-4 h-4 text-slate-400" />
-            )}
-          </button>
-
-          <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#162032] border border-slate-800 text-xs font-semibold text-slate-300">
-            <Users className="w-4 h-4 text-sky-400" />
-            <span>{playersList.length} / 10</span>
+            <span className="hidden md:inline text-xs text-[#676767] truncate">
+              {room.status === 'lobby'
+                ? 'Күту залы'
+                : room.status === 'podium'
+                ? 'Қорытынды'
+                : `${currentQuestion.round}-раунд · ${room.flatIndex + 1} / ${QUESTIONS.length}`}
+            </span>
           </div>
 
-          <button
-            type="button"
-            onClick={toggleMute}
-            className="p-2 rounded-xl bg-[#162032] border border-slate-800 text-slate-300 hover:text-white transition cursor-pointer"
-            aria-label={muted ? 'Дыбысты қосу' : 'Дыбысты өшіру'}
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleCopyInvite}
+              className="btn-secondary h-9 px-3 inline-flex items-center gap-1.5 cursor-pointer"
+              title="Сілтемені көшіру"
+            >
+              <span className="text-xs text-[#676767]">Код:</span>
+              <span className="font-mono-code text-sm font-semibold tracking-widest text-[#0d0d0d]">
+                {roomCode}
+              </span>
+              {copied ? (
+                <Check size={14} className="text-[#10a37f]" />
+              ) : (
+                <Copy size={14} className="text-[#676767]" />
+              )}
+            </button>
 
-          <button
-            type="button"
-            onClick={onLeave}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:border-rose-500/40 text-xs font-semibold text-slate-400 hover:text-rose-300 transition cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Шығу</span>
-          </button>
+            <div className="h-9 px-3 rounded-full bg-[#fcfcfc] border border-[#e6e6e6] inline-flex items-center gap-1.5 text-xs font-semibold text-[#0d0d0d]">
+              <Users size={14} className="text-[#676767]" />
+              <span>{playersList.length} / 10</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleMute}
+              className="w-9 h-9 rounded-xl hover:bg-[#ececec] inline-flex items-center justify-center text-[#0d0d0d] transition-colors cursor-pointer"
+              aria-label={muted ? 'Дыбысты қосу' : 'Дыбысты өшіру'}
+            >
+              {muted ? <VolumeCross size={17} /> : <VolumeHigh size={17} />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onLeave}
+              className="h-9 px-3 rounded-xl hover:bg-[#ececec] inline-flex items-center gap-1.5 text-sm font-medium text-[#676767] hover:text-[#0d0d0d] transition-colors cursor-pointer"
+            >
+              <Logout size={16} />
+              <span className="hidden sm:inline">Шығу</span>
+            </button>
+          </div>
         </div>
       </header>
 
-      {actionError && (
-        <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-200">
-          {actionError}
-        </div>
-      )}
+      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
+        {actionError && (
+          <div className="mb-6 rounded-lg bg-[#fff0f0] border border-[#ffe1e0] px-4 py-3 text-sm text-[#ba2623]">
+            {actionError}
+          </div>
+        )}
 
-      <main className="flex-1 py-6">
         {room.status === 'lobby' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-5 rounded-3xl bg-[#162032] border border-slate-700/70 p-6 sm:p-8 text-center space-y-6">
+            <div className="lg:col-span-5 rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 text-center space-y-5">
               <div className="space-y-1">
-                <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
-                  Қосылу сілтемесі немесе QR-код
-                </p>
-                <div className="font-mono-code font-black text-5xl sm:text-6xl tracking-[0.22em] text-white py-2">
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#676767]">
+                  <Qr size={14} />
+                  <span>QR-код немесе бөлме коды</span>
+                </div>
+                <div className="font-mono-code text-5xl font-semibold tracking-[0.22em] text-[#0d0d0d] py-1">
                   {roomCode}
                 </div>
               </div>
 
-              <div className="inline-block p-4 rounded-2xl bg-white shadow-xl">
-                <QRCodeSVG value={joinUrl} size={184} level="M" />
+              <div className="inline-block p-3 rounded-lg bg-white border border-[#e6e6e6]">
+                <QRCodeSVG
+                  value={joinUrl}
+                  size={196}
+                  level="M"
+                  bgColor="#ffffff"
+                  fgColor="#0d0d0d"
+                />
               </div>
 
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={handleCopyInvite}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900/80 border border-slate-700 hover:border-sky-400/50 px-4 py-2.5 text-xs font-medium text-slate-300 transition cursor-pointer"
-                >
-                  {copied ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-400" />
-                      <span className="text-emerald-300">Сілтеме көшірілді</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      <span className="truncate">{joinUrl}</span>
-                    </>
-                  )}
-                </button>
-              </div>
+              <p className="text-xs text-[#676767]">
+                Телефон камерасымен сканерлеген студент бөлмеге бірден кіреді.
+              </p>
+
+              <button
+                type="button"
+                onClick={handleCopyInvite}
+                className="btn-secondary w-full h-10 px-4 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {copied ? (
+                  <>
+                    <Check size={15} className="text-[#10a37f]" />
+                    <span className="text-[#10a37f]">Сілтеме көшірілді</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={15} className="text-[#676767]" />
+                    <span className="truncate">{joinUrl}</span>
+                  </>
+                )}
+              </button>
             </div>
 
             <div className="lg:col-span-7 space-y-6">
-              <div className="rounded-3xl bg-[#162032] border border-slate-700/70 p-6 space-y-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="font-display font-bold text-xl text-white">
-                      Қосылған ойыншылар ({playersList.length} / 10)
-                    </h2>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      2–10 ойыншы ұсынылады. 2 ойыншы болса, 1–5 бағалау режимі автоматты қосылады.
-                    </p>
-                  </div>
+              <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
+                <div>
+                  <h2 className="text-xl font-semibold text-[#0d0d0d]">
+                    Қосылған ойыншылар ({playersList.length} / 10)
+                  </h2>
+                  <p className="text-sm text-[#676767] mt-0.5">
+                    2 ойыншы болса, 1–5 бағалау режимі автоматты іске қосылады.
+                  </p>
                 </div>
 
                 {playersList.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-700 bg-[#0B1120]/60 p-8 text-center text-sm text-slate-400">
+                  <div className="rounded-xl bg-[#f4f4f4] p-8 text-center text-sm text-[#676767]">
                     Студенттер QR-кодты сканерлеп немесе {roomCode} кодын теріп кіруін күтудеміз...
                   </div>
                 ) : (
@@ -316,57 +325,59 @@ export function HostView({
                     {playersList.map((player) => (
                       <div
                         key={player.uid}
-                        className="flex items-center justify-between gap-2 rounded-2xl bg-[#0B1120] border border-slate-800 px-3.5 py-2.5"
+                        className="flex items-center justify-between gap-2 rounded-xl bg-[#f4f4f4] px-3.5 py-2.5"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
-                            className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                              player.online ? 'bg-emerald-400' : 'bg-slate-600'
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              player.online ? 'bg-[#10a37f]' : 'bg-[#b4b4b4]'
                             }`}
                           />
-                          <span className="text-sm font-semibold text-white truncate">
+                          <span className="text-sm font-medium text-[#0d0d0d] truncate">
                             {player.name}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => runAction(() => removePlayer(roomCode, player.uid))}
-                          className="text-slate-500 hover:text-rose-400 transition p-1 cursor-pointer"
+                          className="text-[#676767] hover:text-[#ff002a] transition-colors p-1 cursor-pointer"
                           title="Ойыншыны алып тастау"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash size={14} />
                         </button>
                       </div>
                     ))}
                   </div>
                 )}
 
-                <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                  <div className="text-xs text-slate-400">
+                <div className="pt-2 border-t border-[#e6e6e6] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  <span className="text-xs text-[#676767]">
                     10 тапсырма · 3 кезең · RU → KZ және EN → KZ
-                  </div>
+                  </span>
                   <button
                     type="button"
                     disabled={actionBusy || playersList.length === 0}
                     onClick={() => runAction(() => startQuestion(roomCode, 0, getServerNow()))}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-display font-bold text-base px-7 py-3.5 transition cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-emerald-500/20"
+                    className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Play className="w-5 h-5" />
+                    <Play size={15} />
                     <span>Ойынды бастау</span>
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-[#162032]/70 border border-slate-800 p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div className="rounded-xl bg-[#f4f4f4] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                 {[1, 2, 3].map((r) => {
                   const m = ROUND_META[r as 1 | 2 | 3];
                   return (
                     <div key={r} className="space-y-1">
-                      <div className="font-display font-bold text-slate-200">
+                      <div className="font-semibold text-[#0d0d0d]">
                         {r}. {m.title}
                       </div>
-                      <div className="text-slate-400">{m.mechanics}</div>
-                      <div className="text-sky-400 font-semibold">{m.durationSec} сек</div>
+                      <div className="text-[#676767]">{m.mechanics}</div>
+                      <div className="font-mono-code font-medium text-[#0d0d0d]">
+                        {m.durationSec} сек
+                      </div>
                     </div>
                   );
                 })}
@@ -376,227 +387,216 @@ export function HostView({
         )}
 
         {room.status === 'question' && (
-          <div className="space-y-6">
-            <div className="rounded-3xl bg-[#162032] border border-slate-700/70 p-6 sm:p-8 space-y-6 shadow-2xl">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-bold">
-                    {currentQuestion.round}-раунд: {roundMeta.title}
+          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[#f4f4f4] px-3 py-1 text-xs font-semibold text-[#0d0d0d]">
+                  {currentQuestion.round}-раунд: {roundMeta.title}
+                </span>
+                <span className="rounded-full bg-white border border-[#e6e6e6] px-3 py-1 text-xs font-semibold text-[#424242]">
+                  {currentQuestion.languagePair}
+                </span>
+                {currentQuestion.round === 3 && (
+                  <span className="rounded-full bg-[#ab68ff]/15 px-3 py-1 text-xs font-semibold text-[#0d0d0d]">
+                    x2 ҰПАЙ
                   </span>
-                  <span className="px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-200 text-xs font-bold">
-                    {currentQuestion.languagePair}
+                )}
+                {currentQuestion.round !== 1 && (
+                  <span className="rounded-full bg-[#e8f3fe] px-3 py-1 text-xs font-semibold text-[#0c274a]">
+                    Лимит: макс. {currentQuestion.wordLimit} сөз
                   </span>
-                  {currentQuestion.round === 3 && (
-                    <span className="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold">
-                      x2 ҰПАЙ
-                    </span>
-                  )}
-                  {currentQuestion.round !== 1 && (
-                    <span className="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-xs font-bold">
-                      Лимит: макс. {currentQuestion.wordLimit} сөз
-                    </span>
-                  )}
-                </div>
-
-                <div
-                  className={`inline-flex items-center gap-2 px-4 py-1.5 rounded-2xl border font-mono-code font-bold text-xl ${
-                    remainingSec <= 5
-                      ? 'bg-rose-500/20 border-rose-500 text-rose-300 animate-urgent'
-                      : 'bg-[#0B1120] border-slate-700 text-white'
-                  }`}
-                >
-                  <Clock className="w-5 h-5" />
-                  <span>{remainingSec} сек</span>
-                </div>
-              </div>
-
-              <div className="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-150 ${
-                    remainingSec <= 5 ? 'bg-rose-500' : 'bg-sky-400'
-                  }`}
-                  style={{ width: `${Math.round(progress * 100)}%` }}
-                />
-              </div>
-
-              <div className="rounded-2xl bg-[#0B1120] border border-slate-800 p-6 sm:p-8">
-                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-                  Түпнұсқа сөйлем
-                </div>
-                <p className="font-display font-bold text-xl sm:text-3xl text-white leading-snug">
-                  «{currentQuestion.sourceText}»
-                </p>
-                {currentQuestion.round === 3 && currentQuestion.requiredFact && (
-                  <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-amber-200 text-xs font-semibold">
-                    <Sparkles className="w-4 h-4" />
-                    <span>Міндетті факт: {currentQuestion.requiredFact}</span>
-                  </div>
                 )}
               </div>
 
-              {currentQuestion.round === 1 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {currentQuestion.options.map((opt, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-2xl bg-[#0B1120]/90 border border-slate-700/80 p-4 flex items-start gap-3"
-                    >
-                      <span className="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-400/30 text-sky-300 font-display font-bold flex items-center justify-center shrink-0">
-                        {OPTION_LETTERS[idx]}
-                      </span>
-                      <span className="text-sm sm:text-base text-slate-100 leading-relaxed">
-                        {opt.text}
-                      </span>
-                    </div>
-                  ))}
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono-code text-base font-semibold border ${
+                  remainingSec <= 5
+                    ? 'bg-[#fff0f0] border-[#ff002a] text-[#ff002a]'
+                    : 'bg-white border-[#d9d9d9] text-[#0d0d0d]'
+                }`}
+              >
+                <Clock size={16} />
+                <span>{remainingSec} сек</span>
+              </div>
+            </div>
+
+            <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
+              <div
+                className={`h-full transition-all duration-150 ${
+                  remainingSec <= 5 ? 'bg-[#ff002a]' : 'bg-[#0d0d0d]'
+                }`}
+                style={{ width: `${Math.round(progress * 100)}%` }}
+              />
+            </div>
+
+            <div className="rounded-xl bg-[#f4f4f4] p-6 sm:p-8 space-y-3">
+              <div className="text-xs font-semibold text-[#676767]">Түпнұсқа сөйлем</div>
+              <p className="text-xl sm:text-[1.75rem] sm:leading-[2.25rem] font-semibold text-[#0d0d0d]">
+                «{currentQuestion.sourceText}»
+              </p>
+              {currentQuestion.round === 3 && currentQuestion.requiredFact && (
+                <div className="pt-1">
+                  <span className="inline-flex items-center rounded-full bg-[#e8f3fe] px-3 py-1 text-xs font-semibold text-[#0c274a]">
+                    Міндетті факт: {currentQuestion.requiredFact}
+                  </span>
                 </div>
               )}
+            </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-2 border-t border-slate-800">
-                <div className="flex items-center gap-3 text-sm">
-                  <span className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 font-semibold">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                    <span>
-                      Жіберілді: {submittedCount} / {playersList.length}
+            {currentQuestion.round === 1 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {currentQuestion.options.map((opt, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg bg-white border border-[#e6e6e6] p-4 flex items-start gap-3"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-[#0d0d0d] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                      {OPTION_LETTERS[idx]}
                     </span>
+                    <span className="text-base text-[#0d0d0d]">{opt.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 pt-4 border-t border-[#e6e6e6]">
+              <div className="flex items-center gap-3 text-sm">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#f4f4f4] px-3.5 py-1.5 text-xs font-semibold text-[#0d0d0d]">
+                  <CheckCircle size={15} className="text-[#10a37f]" />
+                  <span>
+                    Жіберілді: {submittedCount} / {playersList.length}
                   </span>
-                  {isExpired && (
-                    <span className="text-xs font-semibold text-amber-300">
-                      Уақыт аяқталды
-                    </span>
-                  )}
-                </div>
-
-                {currentQuestion.round === 1 ? (
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => runAction(() => revealAndScore(roomCode, room))}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-bold px-6 py-3.5 transition cursor-pointer"
-                  >
-                    <span>Жауапты ашу</span>
-                    <SkipForward className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => runAction(() => moveToVoting(roomCode, room))}
-                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-display font-bold px-6 py-3.5 transition cursor-pointer"
-                  >
-                    <span>
-                      {validOpenSubmissions.filter((s) => s.isValidLength).length > 1
-                        ? 'Анонимді дауыс беруге өту'
-                        : 'Эталонды көрсету'}
-                    </span>
-                    <SkipForward className="w-4 h-4" />
-                  </button>
+                </span>
+                {isExpired && (
+                  <span className="text-xs font-semibold text-[#ba2623]">Уақыт аяқталды</span>
                 )}
               </div>
+
+              {currentQuestion.round === 1 ? (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => runAction(() => revealAndScore(roomCode, room))}
+                  className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>Жауапты ашу</span>
+                  <SkipNext size={16} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => runAction(() => moveToVoting(roomCode, room))}
+                  className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <span>
+                    {validOpenSubmissions.filter((s) => s.isValidLength).length > 1
+                      ? 'Анонимді дауыс беруге өту'
+                      : 'Эталонды көрсету'}
+                  </span>
+                  <SkipNext size={16} />
+                </button>
+              )}
             </div>
           </div>
         )}
 
         {room.status === 'voting' && currentQuestion.round !== 1 && (
-          <div className="space-y-6">
-            <div className="rounded-3xl bg-[#162032] border border-slate-700/70 p-6 sm:p-8 space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                    {isTwoPlayerMode
-                      ? '2 ойыншы режимі · 1–5 бағалау + Сарапшы таңдауы'
-                      : 'Жасырын дауыс беру кезеңі'}
-                  </span>
-                  <h2 className="font-display font-bold text-2xl text-white mt-1">
-                    Ең дәл әрі ықшам аударманы таңдаңыз
-                  </h2>
-                </div>
-                <div className="px-4 py-2 rounded-xl bg-[#0B1120] border border-slate-700 text-sm font-semibold text-slate-200">
-                  Дауыс берілді: {votesCastCount} / {expectedVotersCount}
-                </div>
+          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="text-xs font-semibold text-[#676767]">
+                  {isTwoPlayerMode
+                    ? '2 ойыншы режимі · 1–5 бағалау + Сарапшы таңдауы'
+                    : 'Жасырын дауыс беру кезеңі'}
+                </span>
+                <h2 className="text-2xl font-semibold text-[#0d0d0d] mt-0.5">
+                  Ең дәл әрі ықшам аударманы таңдаңыз
+                </h2>
               </div>
+              <span className="rounded-full bg-[#f4f4f4] px-3.5 py-1.5 text-xs font-semibold text-[#0d0d0d]">
+                Дауыс берілді: {votesCastCount} / {expectedVotersCount}
+              </span>
+            </div>
 
-              <div className="rounded-2xl bg-[#0B1120] border border-slate-800 px-5 py-4 text-sm text-slate-300">
-                «{currentQuestion.sourceText}»
-              </div>
+            <div className="rounded-xl bg-[#f4f4f4] px-5 py-4 text-sm text-[#424242]">
+              «{currentQuestion.sourceText}»
+            </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {validOpenSubmissions.map((sub, idx) => {
-                  const isExpertPick = expertPickUid === sub.uid;
-                  const canExpertPick =
-                    (currentQuestion.round === 3 || isTwoPlayerMode) && sub.isValidLength;
-                  return (
-                    <div
-                      key={sub.uid}
-                      className={`rounded-2xl p-5 border transition flex flex-col justify-between gap-4 ${
-                        isExpertPick
-                          ? 'bg-amber-500/10 border-amber-400/60'
-                          : 'bg-[#0B1120] border-slate-800'
-                      }`}
-                    >
-                      <div className="space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                            Нұсқа #{idx + 1} (Авторы жасырын)
-                          </span>
-                          <span
-                            className={`text-xs font-mono-code font-bold px-2.5 py-0.5 rounded-full ${
-                              sub.isValidLength
-                                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                                : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
-                            }`}
-                          >
-                            {sub.wordCount} / {currentQuestion.wordLimit} сөз
-                          </span>
-                        </div>
-                        <p className="text-lg font-semibold text-white leading-relaxed">
-                          «{sub.text}»
-                        </p>
-                      </div>
-
-                      {canExpertPick && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            runAction(() =>
-                              setExpertPick(roomCode, qKey, isExpertPick ? null : sub.uid)
-                            )
-                          }
-                          className={`inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
-                            isExpertPick
-                              ? 'bg-amber-400 text-slate-950'
-                              : 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30'
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {validOpenSubmissions.map((sub, idx) => {
+                const isExpertPick = expertPickUid === sub.uid;
+                const canExpertPick =
+                  (currentQuestion.round === 3 || isTwoPlayerMode) && sub.isValidLength;
+                return (
+                  <div
+                    key={sub.uid}
+                    className={`rounded-xl p-5 flex flex-col justify-between gap-4 border transition-colors ${
+                      isExpertPick
+                        ? 'bg-[#e8f3fe] border-[#3a83f7]'
+                        : 'bg-[#f4f4f4] border-transparent'
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[#676767]">
+                          Нұсқа #{idx + 1} (Авторы жасырын)
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 font-mono-code text-xs font-semibold ${
+                            sub.isValidLength
+                              ? 'bg-white text-[#0d0d0d] border border-[#e6e6e6]'
+                              : 'bg-[#fff0f0] text-[#ba2623]'
                           }`}
                         >
-                          <Star className="w-4 h-4" />
-                          <span>
-                            {isExpertPick
-                              ? `Сарапшы таңдауы (+${currentQuestion.round === 3 ? 150 : 100})`
-                              : `Сарапшы таңдауын беру (+${currentQuestion.round === 3 ? 150 : 100})`}
-                          </span>
-                        </button>
-                      )}
+                          {sub.wordCount} / {currentQuestion.wordLimit} сөз
+                        </span>
+                      </div>
+                      <p className="text-base font-medium text-[#0d0d0d]">«{sub.text}»</p>
                     </div>
-                  );
-                })}
-              </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-slate-800">
-                <p className="text-xs text-slate-400">
-                  {currentQuestion.round === 3
-                    ? '3-раундта жүргізушінің «Сарапшы таңдауы» +150 бонус береді.'
-                    : 'Дауыс беру аяқталғанда нәтижелер мен эталон аударманы ашыңыз.'}
-                </p>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction(() => revealAndScore(roomCode, room))}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-bold px-7 py-3.5 transition cursor-pointer"
-                >
-                  <span>Нәтижені ашу</span>
-                  <SkipForward className="w-4 h-4" />
-                </button>
-              </div>
+                    {canExpertPick && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          runAction(() =>
+                            setExpertPick(roomCode, qKey, isExpertPick ? null : sub.uid)
+                          )
+                        }
+                        className={`h-9 px-3.5 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                          isExpertPick
+                            ? 'bg-[#0d0d0d] text-white'
+                            : 'bg-white border border-[#d9d9d9] text-[#0d0d0d] hover:bg-[#f9f9f9]'
+                        }`}
+                      >
+                        <Star size={14} weight={isExpertPick ? 'Filled' : 'Outline'} />
+                        <span>
+                          {isExpertPick
+                            ? `Сарапшы таңдауы (+${currentQuestion.round === 3 ? 150 : 100})`
+                            : `Сарапшы таңдауын беру (+${currentQuestion.round === 3 ? 150 : 100})`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-4 border-t border-[#e6e6e6]">
+              <p className="text-xs text-[#676767]">
+                {currentQuestion.round === 3
+                  ? '3-раундта жүргізушінің «Сарапшы таңдауы» +150 бонус береді.'
+                  : 'Дауыс беру аяқталғанда нәтижелер мен эталон аударманы ашыңыз.'}
+              </p>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => runAction(() => revealAndScore(roomCode, room))}
+                className="btn-primary h-11 px-6 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>Нәтижені ашу</span>
+                <SkipNext size={16} />
+              </button>
             </div>
           </div>
         )}
@@ -605,12 +605,12 @@ export function HostView({
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-8 space-y-6">
               {currentQuestion.round === 1 ? (
-                <div className="rounded-3xl bg-[#162032] border border-slate-700/70 p-6 space-y-5">
+                <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
                   <div className="space-y-1">
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
+                    <span className="text-xs font-semibold text-[#10a37f]">
                       1-раунд талдауы · {currentQuestion.method}
                     </span>
-                    <h2 className="font-display font-bold text-xl text-white">
+                    <h2 className="text-xl font-semibold text-[#0d0d0d]">
                       «{currentQuestion.sourceText}»
                     </h2>
                   </div>
@@ -624,71 +624,69 @@ export function HostView({
                       return (
                         <div
                           key={idx}
-                          className={`rounded-2xl p-4 border space-y-2 ${
+                          className={`rounded-xl p-4 border space-y-1.5 ${
                             isCorrect
-                              ? 'bg-emerald-500/10 border-emerald-400/60'
-                              : 'bg-[#0B1120] border-slate-800'
+                              ? 'bg-[#f4fbf8] border-[#10a37f]'
+                              : 'bg-[#f4f4f4] border-transparent'
                           }`}
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <span
-                                className={`w-7 h-7 rounded-lg font-display font-bold text-sm flex items-center justify-center ${
+                                className={`w-6 h-6 rounded-full text-xs font-semibold flex items-center justify-center ${
                                   isCorrect
-                                    ? 'bg-emerald-400 text-slate-950'
-                                    : 'bg-slate-800 text-slate-300'
+                                    ? 'bg-[#10a37f] text-white'
+                                    : 'bg-white border border-[#d9d9d9] text-[#424242]'
                                 }`}
                               >
                                 {OPTION_LETTERS[idx]}
                               </span>
                               <span
-                                className={`text-xs font-bold ${
-                                  isCorrect ? 'text-emerald-300' : 'text-slate-400'
+                                className={`text-xs font-semibold ${
+                                  isCorrect ? 'text-[#10a37f]' : 'text-[#676767]'
                                 }`}
                               >
                                 {opt.categoryLabel}
                               </span>
                             </div>
-                            <span className="text-xs font-semibold text-slate-300">
+                            <span className="text-xs font-medium text-[#676767]">
                               {voters.length} ойыншы
                             </span>
                           </div>
-                          <p className="text-base text-white font-medium">{opt.text}</p>
+                          <p className="text-base text-[#0d0d0d]">{opt.text}</p>
                         </div>
                       );
                     })}
                   </div>
 
-                  <div className="rounded-2xl bg-sky-500/10 border border-sky-400/30 p-4 text-sm text-sky-100">
-                    <span className="font-bold text-sky-300">Түсіндірме: </span>
+                  <div className="rounded-xl bg-[#f4f4f4] p-4 text-sm text-[#424242]">
+                    <span className="font-semibold text-[#0d0d0d]">Түсіндірме: </span>
                     {currentQuestion.explanation}
                   </div>
                 </div>
               ) : (
-                <div className="rounded-3xl bg-[#162032] border border-slate-700/70 p-6 space-y-5">
-                  <div className="rounded-2xl bg-emerald-500/10 border border-emerald-400/50 p-5 space-y-2">
+                <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
+                  <div className="rounded-xl bg-[#f4fbf8] border border-[#10a37f] p-5 space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                      <span className="text-xs font-semibold text-[#10a37f]">
                         Эталон аударма ({countWords(currentQuestion.referenceAnswer)} сөз)
                       </span>
-                      <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200">
+                      <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 text-xs font-semibold text-[#0d0d0d]">
                         {currentQuestion.method}
                       </span>
                     </div>
-                    <p className="font-display font-bold text-xl sm:text-2xl text-white">
+                    <p className="text-xl font-semibold text-[#0d0d0d]">
                       «{currentQuestion.referenceAnswer}»
                     </p>
-                    <p className="text-xs sm:text-sm text-emerald-100/90 pt-1">
-                      {currentQuestion.explanation}
-                    </p>
+                    <p className="text-sm text-[#424242]">{currentQuestion.explanation}</p>
                   </div>
 
                   <div className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                    <h3 className="text-xs font-semibold text-[#676767]">
                       Қатысушылардың аудармалары
                     </h3>
                     {validOpenSubmissions.length === 0 ? (
-                      <div className="rounded-2xl bg-[#0B1120] border border-slate-800 p-5 text-sm text-slate-400">
+                      <div className="rounded-xl bg-[#f4f4f4] p-5 text-sm text-[#676767]">
                         Бұл сұраққа жауап жіберілмеді.
                       </div>
                     ) : (
@@ -703,43 +701,43 @@ export function HostView({
                         return (
                           <div
                             key={sub.uid}
-                            className={`rounded-2xl p-4 border space-y-2 ${
+                            className={`rounded-xl p-4 border space-y-1.5 ${
                               isExpert
-                                ? 'bg-amber-500/10 border-amber-400/50'
-                                : 'bg-[#0B1120] border-slate-800'
+                                ? 'bg-[#e8f3fe] border-[#3a83f7]'
+                                : 'bg-[#f4f4f4] border-transparent'
                             }`}
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="flex items-center gap-2">
-                                <span className="font-display font-bold text-sm text-white">
+                                <span className="text-sm font-semibold text-[#0d0d0d]">
                                   {author?.name ?? 'Ойыншы'}
                                 </span>
                                 {isExpert && (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[11px] font-bold">
-                                    <Star className="w-3 h-3" />
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0d0d0d] text-white px-2.5 py-0.5 text-[11px] font-semibold">
+                                    <Star size={11} weight="Filled" />
                                     Сарапшы таңдауы
                                   </span>
                                 )}
                               </div>
                               <div className="flex items-center gap-2 text-xs">
-                                <span className="font-mono-code text-slate-400">
+                                <span className="font-mono-code text-[#676767]">
                                   {sub.wordCount} сөз
                                 </span>
                                 {isTwoPlayerMode && receivedVotes[0]?.rating ? (
-                                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold">
+                                  <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 font-medium text-[#0d0d0d]">
                                     Баға: {receivedVotes[0].rating}/5
                                   </span>
                                 ) : (
-                                  <span className="px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 font-semibold">
+                                  <span className="rounded-full bg-white border border-[#e6e6e6] px-2.5 py-0.5 font-medium text-[#0d0d0d]">
                                     {receivedVotes.length} дауыс
                                   </span>
                                 )}
-                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                                <span className="font-mono-code font-semibold text-[#10a37f]">
                                   +{delta}
                                 </span>
                               </div>
                             </div>
-                            <p className="text-base text-slate-100">«{sub.text}»</p>
+                            <p className="text-base text-[#0d0d0d]">«{sub.text}»</p>
                           </div>
                         );
                       })
@@ -749,39 +747,39 @@ export function HostView({
               )}
             </div>
 
-            <div className="lg:col-span-4 rounded-3xl bg-[#162032] border border-slate-700/70 p-6 space-y-5">
+            <div className="lg:col-span-4 rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
               <div className="flex items-center justify-between">
-                <h3 className="font-display font-bold text-lg text-white">
+                <h3 className="text-lg font-semibold text-[#0d0d0d]">
                   Көшбасшылар кестесі
                 </h3>
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-[#676767]">
                   {room.flatIndex + 1} / {QUESTIONS.length}
                 </span>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {playersList.slice(0, 6).map((p, index) => {
                   const delta = deltasMap[p.uid]?.delta ?? 0;
                   return (
                     <div
                       key={p.uid}
-                      className="flex items-center justify-between gap-2 rounded-2xl bg-[#0B1120] border border-slate-800 px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-2 rounded-xl bg-[#f4f4f4] px-3.5 py-2.5"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-lg bg-slate-800 text-xs font-bold text-slate-300 flex items-center justify-center shrink-0">
+                        <span className="w-6 h-6 rounded-full bg-white border border-[#e6e6e6] text-xs font-semibold text-[#424242] flex items-center justify-center shrink-0">
                           {index + 1}
                         </span>
-                        <span className="text-sm font-semibold text-white truncate">
+                        <span className="text-sm font-medium text-[#0d0d0d] truncate">
                           {p.name}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
                         {delta > 0 && (
-                          <span className="text-[11px] font-bold text-emerald-400">
+                          <span className="text-xs font-semibold text-[#10a37f]">
                             +{delta}
                           </span>
                         )}
-                        <span className="font-mono-code font-bold text-sm text-sky-400">
+                        <span className="font-mono-code font-semibold text-sm text-[#0d0d0d]">
                           {p.score}
                         </span>
                       </div>
@@ -794,110 +792,96 @@ export function HostView({
                 type="button"
                 disabled={actionBusy}
                 onClick={() => runAction(() => advanceOrFinish(roomCode, room, getServerNow()))}
-                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-display font-bold py-3.5 px-5 transition cursor-pointer"
+                className="btn-primary w-full h-11 px-5 inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>
                   {room.flatIndex + 1 >= QUESTIONS.length
                     ? 'Қорытынды подиумға өту'
                     : 'Келесі сұрақ'}
                 </span>
-                <SkipForward className="w-4 h-4" />
+                <SkipNext size={16} />
               </button>
             </div>
           </div>
         )}
 
         {room.status === 'podium' && (
-          <div className="space-y-8">
-            <div className="rounded-3xl bg-[#162032] border border-slate-700/70 p-6 sm:p-10 text-center space-y-8">
-              <div className="space-y-2">
-                <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-bold">
-                  <Crown className="w-4 h-4" />
-                  <span>ОЙЫН АЯҚТАЛДЫ · ПОДИУМ</span>
+          <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 sm:p-10 text-center space-y-8">
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#f4f4f4] px-3 py-1 text-xs font-semibold text-[#0d0d0d]">
+                <Crown size={15} />
+                <span>ОЙЫН АЯҚТАЛДЫ · ПОДИУМ</span>
+              </div>
+              <h2 className="text-3xl font-semibold text-[#0d0d0d]">
+                Жеңімпаздар мен номинациялар
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end max-w-3xl mx-auto">
+              {[topThree[1], topThree[0], topThree[2]].map((player, visualIdx) => {
+                const place = visualIdx === 0 ? 2 : visualIdx === 1 ? 1 : 3;
+                if (!player) {
+                  return <div key={place} className="hidden sm:block" />;
+                }
+                const boxClass =
+                  place === 1
+                    ? 'sm:py-8 bg-white border-2 border-[#0d0d0d]'
+                    : 'sm:py-5 bg-[#f4f4f4] border border-[#e6e6e6]';
+                return (
+                  <div key={player.uid} className={`rounded-xl p-5 space-y-1.5 ${boxClass}`}>
+                    <div className="text-xs font-semibold text-[#676767]">{place}-орын</div>
+                    <div className="text-lg font-semibold text-[#0d0d0d] truncate">
+                      {player.name}
+                    </div>
+                    <div className="font-mono-code text-2xl font-semibold text-[#0d0d0d]">
+                      {player.score} ұпай
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
+              {nominations.map((nom) => (
+                <div key={nom.id} className="rounded-xl bg-[#f4f4f4] p-5 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#424242]">
+                    <Award size={15} />
+                    <span>{nom.title}</span>
+                  </div>
+                  <div className="text-lg font-semibold text-[#0d0d0d]">
+                    {nom.winnerName ?? 'Анықталмады'}
+                  </div>
+                  <div className="text-xs font-semibold text-[#10a37f]">{nom.metricLabel}</div>
+                  <p className="text-xs text-[#676767]">{nom.subtitle}</p>
                 </div>
-                <h2 className="font-display font-black text-3xl sm:text-4xl text-white">
-                  Жеңімпаздар мен номинациялар
-                </h2>
-              </div>
+              ))}
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end max-w-3xl mx-auto">
-                {[topThree[1], topThree[0], topThree[2]].map((player, visualIdx) => {
-                  const place = visualIdx === 0 ? 2 : visualIdx === 1 ? 1 : 3;
-                  if (!player) {
-                    return <div key={place} className="hidden sm:block" />;
-                  }
-                  const heightClass =
-                    place === 1
-                      ? 'sm:py-8 border-amber-400/60 bg-amber-500/10'
-                      : place === 2
-                      ? 'sm:py-6 border-slate-500/50 bg-slate-800/40'
-                      : 'sm:py-4 border-orange-500/40 bg-orange-500/10';
-                  return (
-                    <div
-                      key={player.uid}
-                      className={`rounded-3xl border p-5 space-y-2 ${heightClass}`}
-                    >
-                      <div className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                        {place}-орын
-                      </div>
-                      <div className="font-display font-extrabold text-xl text-white truncate">
-                        {player.name}
-                      </div>
-                      <div className="font-mono-code font-bold text-2xl text-sky-400">
-                        {player.score} ұпай
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-left">
-                {nominations.map((nom) => (
-                  <div
-                    key={nom.id}
-                    className="rounded-2xl bg-[#0B1120] border border-slate-800 p-5 space-y-2"
-                  >
-                    <div className="flex items-center gap-2 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                      <Award className="w-4 h-4" />
-                      <span>{nom.title}</span>
-                    </div>
-                    <div className="font-display font-bold text-lg text-white">
-                      {nom.winnerName ?? 'Анықталмады'}
-                    </div>
-                    <div className="text-xs text-sky-400 font-semibold">{nom.metricLabel}</div>
-                    <p className="text-xs text-slate-400">{nom.subtitle}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="max-w-2xl mx-auto text-left space-y-2">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Толық рейтинг
-                </h3>
-                {playersList.map((p, idx) => (
-                  <div
-                    key={p.uid}
-                    className="flex items-center justify-between rounded-xl bg-[#0B1120] border border-slate-800 px-4 py-2.5 text-sm"
-                  >
-                    <span className="font-semibold text-white">
-                      {idx + 1}. {p.name}
-                    </span>
-                    <span className="font-mono-code font-bold text-sky-400">{p.score}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <button
-                  type="button"
-                  disabled={actionBusy}
-                  onClick={() => runAction(() => resetRoomToLobby(roomCode, room))}
-                  className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-display font-bold px-7 py-3.5 transition cursor-pointer"
+            <div className="max-w-2xl mx-auto text-left space-y-2">
+              <h3 className="text-xs font-semibold text-[#676767]">Толық рейтинг</h3>
+              {playersList.map((p, idx) => (
+                <div
+                  key={p.uid}
+                  className="flex items-center justify-between rounded-xl bg-[#f4f4f4] px-4 py-2.5 text-sm"
                 >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Дәл осы құраммен қайта ойнау</span>
-                </button>
-              </div>
+                  <span className="font-medium text-[#0d0d0d]">
+                    {idx + 1}. {p.name}
+                  </span>
+                  <span className="font-mono-code font-semibold text-[#0d0d0d]">{p.score}</span>
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => runAction(() => resetRoomToLobby(roomCode, room))}
+                className="btn-primary h-11 px-7 inline-flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Refresh size={16} />
+                <span>Дәл осы құраммен қайта ойнау</span>
+              </button>
             </div>
           </div>
         )}
