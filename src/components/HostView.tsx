@@ -154,11 +154,11 @@ export function HostView({
       autoAdvanceKeyRef.current = '';
       setPhaseCountdownSec(null);
     } else if (room.status === 'round_intro') {
-      setPhaseCountdownSec(5);
+      setPhaseCountdownSec(12);
     } else if (room.status === 'voting') {
-      setPhaseCountdownSec(15);
+      setPhaseCountdownSec(30);
     } else if (room.status === 'reveal') {
-      setPhaseCountdownSec(currentQuestion.round === 1 ? 5 : 8);
+      setPhaseCountdownSec(currentQuestion.round === 1 ? 10 : 14);
     } else {
       setPhaseCountdownSec(null);
     }
@@ -202,7 +202,7 @@ export function HostView({
     const phaseKey = `question:${qKey}`;
     if (autoAdvanceKeyRef.current === phaseKey) return;
 
-    const delayMs = isExpired ? 450 : 800;
+    const delayMs = isExpired ? 700 : 1500;
     const timer = window.setTimeout(() => {
       if (autoAdvanceKeyRef.current === phaseKey) return;
       autoAdvanceKeyRef.current = phaseKey;
@@ -224,7 +224,7 @@ export function HostView({
 
     const needsExpertCheck = currentQuestion.round === 3 || isTwoPlayerMode;
     if (needsExpertCheck && !expertPickUid) {
-      setPhaseCountdownSec((prev) => (prev !== null && prev > 4 ? 4 : prev));
+      setPhaseCountdownSec((prev) => (prev !== null && prev > 8 ? 8 : prev));
       return;
     }
 
@@ -237,7 +237,7 @@ export function HostView({
       const latest = roomRef.current;
       if (latest.status !== 'voting') return;
       void runAction(() => revealAndScore(roomCode, latest));
-    }, 800);
+    }, 1500);
 
     return () => window.clearTimeout(timer);
   }, [room.status, currentQuestion.round, allOnlineVoted, isTwoPlayerMode, expertPickUid, qKey, roomCode]);
@@ -589,7 +589,7 @@ export function HostView({
               <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
                 <div
                   className="h-full bg-[#0d0d0d] transition-all duration-500"
-                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 5) * 100)}%` }}
+                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 12) * 100)}%` }}
                 />
               </div>
 
@@ -816,7 +816,7 @@ export function HostView({
               <div className="w-full h-1.5 rounded-full bg-[#ececec] overflow-hidden">
                 <div
                   className="h-full bg-[#0d0d0d] transition-all duration-500"
-                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 15) * 100)}%` }}
+                  style={{ width: `${Math.round(((phaseCountdownSec ?? 0) / 30) * 100)}%` }}
                 />
               </div>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -1038,7 +1038,7 @@ export function HostView({
                     className="h-full bg-[#0d0d0d] transition-all duration-500"
                     style={{
                       width: `${Math.round(
-                        ((phaseCountdownSec ?? 0) / (currentQuestion.round === 1 ? 5 : 8)) * 100
+                        ((phaseCountdownSec ?? 0) / (currentQuestion.round === 1 ? 10 : 14)) * 100
                       )}%`,
                     }}
                   />

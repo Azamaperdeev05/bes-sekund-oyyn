@@ -21,17 +21,17 @@ export const ROUND_META: Record<RoundNumber, RoundMeta> = {
     title: '«Артығын кес!»',
     subtitle: 'Жылыну — 4 сұрақ',
     mechanics: '4 нұсқадан дұрыс компрессияны таңдау',
-    durationSec: 15,
+    durationSec: 25,
     syllabus: 'Компрессия түрлері мен шектері',
     multiplier: 1,
     howToPlay: [
       'Экранда орысша немесе ағылшынша шұбалаңқы сөйлем және 4 аударма нұсқасы беріледі.',
       'Сіз мағынаны жоғалтпайтын, артық сөзі кесілген мінсіз компрессия нұсқасын таңдайсыз.',
-      'Барлық ойыншы жауап бергенде немесе 15 секунд біткенде жауап автоматты ашылады.',
+      'Барлық ойыншы жауап бергенде немесе 25 секунд біткенде жауап автоматты ашылады.',
     ],
     scoringRule: 'Дұрыс жауап: +100 ұпай және жылдамдық үшін +50-ге дейін бонус.',
     liveQuestionTipHost:
-      'Студенттер 4 нұсқадан мағынаны бұзбайтын мінсіз компрессияны таңдайды (15 сек). Барлығы жауап берсе, нәтиже автоматты ашылады.',
+      'Студенттер 4 нұсқадан мағынаны бұзбайтын мінсіз компрессияны таңдайды (25 сек). Барлығы жауап берсе, нәтиже автоматты ашылады.',
     liveQuestionTipPlayer:
       'Мағынаны толық сақтайтын, бірақ артық сөздері қысқартылған бір дұрыс нұсқаны тез таңдаңыз.',
   },
@@ -40,7 +40,7 @@ export const ROUND_META: Record<RoundNumber, RoundMeta> = {
     title: '«Сығымда да жібер!»',
     subtitle: 'Негізгі бөлім — 4 сұрақ',
     mechanics: 'Макс. 7 сөзбен аудару + анонимді дауыс беру',
-    durationSec: 30,
+    durationSec: 45,
     syllabus: 'Құрылымдық және семантикалық қайта құру',
     multiplier: 1,
     wordLimit: 7,
@@ -60,7 +60,7 @@ export const ROUND_META: Record<RoundNumber, RoundMeta> = {
     title: '«Тікелей эфир: Компенсация»',
     subtitle: 'Финал — 2 сұрақ (x2 ұпай)',
     mechanics: 'Идиома/штампты макс. 5 сөзге сыйдыру',
-    durationSec: 25,
+    durationSec: 40,
     syllabus: 'Сөйлеуді азайту және компенсациялау',
     multiplier: 2,
     wordLimit: 5,
@@ -83,7 +83,7 @@ export const ROUND_1_QUESTIONS: Round1Question[] = [
     round: 1,
     questionIndex: 0,
     languagePair: 'RU → KZ',
-    durationSec: 15,
+    durationSec: 25,
     sourceText:
       'В настоящее время мы проводим активную работу, направленную на осуществление модернизации транспортной инфраструктуры.',
     options: [
@@ -118,7 +118,7 @@ export const ROUND_1_QUESTIONS: Round1Question[] = [
     round: 1,
     questionIndex: 1,
     languagePair: 'EN → KZ',
-    durationSec: 15,
+    durationSec: 25,
     sourceText:
       'At this particular point in time, we are not in a position to provide a definitive answer regarding the final deadline.',
     options: [
@@ -153,7 +153,7 @@ export const ROUND_1_QUESTIONS: Round1Question[] = [
     round: 1,
     questionIndex: 2,
     languagePair: 'RU → KZ',
-    durationSec: 15,
+    durationSec: 25,
     sourceText:
       'В случае возникновения каких-либо технических неполадок в работе системы просим вас незамедлительно обратиться в службу поддержки.',
     options: [
@@ -188,7 +188,7 @@ export const ROUND_1_QUESTIONS: Round1Question[] = [
     round: 1,
     questionIndex: 3,
     languagePair: 'EN → KZ',
-    durationSec: 15,
+    durationSec: 25,
     sourceText:
       'The delegation expressed its sincere appreciation for the warm hospitality extended by the host country during the three-day summit.',
     options: [
@@ -226,7 +226,7 @@ export const ROUND_2_QUESTIONS: OpenQuestion[] = [
     round: 2,
     questionIndex: 0,
     languagePair: 'RU → KZ',
-    durationSec: 30,
+    durationSec: 45,
     wordLimit: 7,
     sourceText:
       'Уважаемые коллеги, к большому сожалению, в силу сложившихся непредвиденных обстоятельств нам придется перенести запланированное на завтра заседание на следующую неделю.',
@@ -240,7 +240,7 @@ export const ROUND_2_QUESTIONS: OpenQuestion[] = [
     round: 2,
     questionIndex: 1,
     languagePair: 'EN → KZ',
-    durationSec: 30,
+    durationSec: 45,
     wordLimit: 7,
     sourceText:
       'Due to the fact that the budget has not yet been approved by the committee, we cannot start the project this month.',
@@ -254,7 +254,7 @@ export const ROUND_2_QUESTIONS: OpenQuestion[] = [
     round: 2,
     questionIndex: 2,
     languagePair: 'RU → KZ',
-    durationSec: 30,
+    durationSec: 45,
     wordLimit: 7,
     sourceText:
       'По итогам проведенных в Женеве двусторонних переговоров стороны пришли к обоюдному согласию о подписании нового торгового соглашения до конца текущего года.',
@@ -268,7 +268,7 @@ export const ROUND_2_QUESTIONS: OpenQuestion[] = [
     round: 2,
     questionIndex: 3,
     languagePair: 'EN → KZ',
-    durationSec: 30,
+    durationSec: 45,
     wordLimit: 7,
     sourceText:
       'In order to reduce carbon emissions significantly, the government plans to invest heavily in renewable energy sources over the next five years.',
@@ -285,7 +285,7 @@ export const ROUND_3_QUESTIONS: OpenQuestion[] = [
     round: 3,
     questionIndex: 0,
     languagePair: 'EN → KZ',
-    durationSec: 25,
+    durationSec: 40,
     wordLimit: 5,
     requiredFact: 'Компанияның қаржылық дағдарысы',
     sourceText:
@@ -300,7 +300,7 @@ export const ROUND_3_QUESTIONS: OpenQuestion[] = [
     round: 3,
     questionIndex: 1,
     languagePair: 'RU → KZ',
-    durationSec: 25,
+    durationSec: 40,
     wordLimit: 5,
     requiredFact: 'Бірінші тоқсан және дайын стандарт',
     sourceText:
