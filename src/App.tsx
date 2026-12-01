@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Loader } from 'reicon-react';
 import { HostView } from './components/HostView';
 import { PlayerView } from './components/PlayerView';
+import { SoloView } from './components/SoloView';
 import { useAuth } from './hooks/useAuth';
 import { useServerClock } from './hooks/useServerClock';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -85,6 +86,7 @@ export function App() {
     () => initialUrlRoom.length === 4 && (!readStoredSession() || readStoredSession()?.roomCode !== initialUrlRoom)
   );
   const [busy, setBusy] = useState(false);
+  const [soloMode, setSoloMode] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const autoJoinAttemptedRef = useRef<string | null>(null);
 
@@ -215,6 +217,10 @@ export function App() {
     setError(null);
   };
 
+  if (soloMode) {
+    return <SoloView onExit={() => setSoloMode(false)} />;
+  }
+
   if (!isFirebaseConfigured) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center p-6">
@@ -296,6 +302,7 @@ export function App() {
       error={error}
       onJoinRoom={handleJoinRoom}
       onCreateRoom={handleCreateRoom}
+      onStartSolo={() => setSoloMode(true)}
     />
   );
 }

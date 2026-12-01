@@ -5,6 +5,7 @@ import {
   Clock,
   Layers,
   Monitor,
+  Play,
   Radio,
   Scissors,
   Users,
@@ -19,6 +20,7 @@ interface HomePageProps {
   error: string | null;
   onJoinRoom: (code: string, name: string) => Promise<void>;
   onCreateRoom: () => Promise<void>;
+  onStartSolo: () => void;
 }
 
 export function HomePage({
@@ -28,6 +30,7 @@ export function HomePage({
   error,
   onJoinRoom,
   onCreateRoom,
+  onStartSolo,
 }: HomePageProps) {
   const [roomCode, setRoomCode] = useState(normalizeRoomCode(initialRoomCode));
   const [playerName, setPlayerName] = useState(initialName);
@@ -77,8 +80,18 @@ export function HomePage({
           </h1>
           <p className="text-sm sm:text-base leading-6 sm:leading-[1.625rem] text-[#676767]">
             Компрессия түрлері мен компенсацияны жаттықтыратын нақты уақыттағы
-            ойын. Қолмен жазу жоқ — телефоннан 2 немесе 4 нұсқаның бірін жылдам таңдаңыз.
+            ойын. Қолмен жазу жоқ — 2 немесе 4 нұсқаның бірін жылдам таңдаңыз.
           </p>
+          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={onStartSolo}
+              className="btn-primary w-full sm:w-auto h-12 px-7 inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Play size={16} />
+              <span>Тестті бастау (Жалғыз ойнау)</span>
+            </button>
+          </div>
         </section>
 
         {error && (
@@ -168,8 +181,8 @@ export function HomePage({
                 Жаңа бөлме ашу
               </h2>
               <p className="text-sm text-[#676767] leading-5">
-                Проекторда не экранда ашып, кезеңдерді, таймерді және
-                «Сарапшы таңдауын» басқарыңыз.
+                Проекторда не экранда ашып, топпен ойнаңыз — барлық кезеңдер
+                мен нәтижелер автоматты түрде жүреді.
               </p>
             </div>
 
