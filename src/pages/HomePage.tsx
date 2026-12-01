@@ -65,7 +65,7 @@ export function HomePage({
 
           <div className="hidden sm:flex items-center gap-1.5 text-xs font-medium text-[#676767]">
             <Users size={15} className="text-[#676767]" />
-            <span>2–10 ойыншы · Тіркеусіз</span>
+            <span>2–15 ойыншы · Тіркеусіз</span>
           </div>
         </div>
       </header>

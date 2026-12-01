@@ -14,7 +14,7 @@ import type { PlayerRecord, RoomData } from '../types/game';
 import { generateRoomCode, normalizeRoomCode } from '../utils/roomCode';
 import { calculateOptionPoints } from '../utils/scoring';
 
-const MAX_PLAYERS = 10;
+const MAX_PLAYERS = 15;
 
 function requireDb() {
   if (!db) {
@@ -109,7 +109,7 @@ export async function joinRoom(
   const isReturning = Boolean(players[uid]);
 
   if (!isReturning && Object.keys(players).length >= MAX_PLAYERS) {
-    throw new Error('Бөлмеде орын толы (максимум 10 ойыншы).');
+    throw new Error('Бөлмеде орын толы (максимум 15 ойыншы).');
   }
 
   await writePlayerJoin(code, uid, cleanName, isReturning);
@@ -139,7 +139,7 @@ export async function joinRoomAuto(
   const isReturning = Boolean(existing);
 
   if (!isReturning && Object.keys(players).length >= MAX_PLAYERS) {
-    throw new Error('Бөлмеде орын толы (максимум 10 ойыншы).');
+    throw new Error('Бөлмеде орын толы (максимум 15 ойыншы).');
   }
 
   const cleanSaved = savedName?.trim().slice(0, 24) ?? '';

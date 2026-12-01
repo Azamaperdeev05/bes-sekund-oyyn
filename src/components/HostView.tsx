@@ -276,7 +276,7 @@ export function HostView({
 
             <div className="h-9 px-3 rounded-full bg-[#fcfcfc] border border-[#e6e6e6] inline-flex items-center gap-1.5 text-xs font-semibold text-[#0d0d0d]">
               <Users size={14} className="text-[#676767]" />
-              <span>{playersList.length} / 10</span>
+              <span>{playersList.length} / 15</span>
             </div>
 
             <button
@@ -366,7 +366,7 @@ export function HostView({
               <div className="rounded-lg bg-[#fcfcfc] border border-[#e6e6e6] p-6 space-y-5">
                 <div>
                   <h2 className="text-xl font-semibold text-[#0d0d0d]">
-                    Қосылған ойыншылар ({playersList.length} / 10)
+                    Қосылған ойыншылар ({playersList.length} / 15)
                   </h2>
                   <p className="text-sm text-[#676767] mt-0.5">
                     «Ойынды бастау» басқан соң бүкіл ойын автоматты түрде жүреді.
